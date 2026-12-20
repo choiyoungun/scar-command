@@ -72,10 +72,14 @@ const KO: Record<string, string> = {
   "Custom Fan Curve": "사용자 팬 커브",
   "Apply {target} Fan Curve": "{target} 팬 커브 적용",
   "CPU & GPU Power Limits": "CPU & GPU 전력 제한",
-  "CPU Sustained (PL1 / SPL)": "CPU 지속 전력 (PL1 / SPL)",
-  "CPU Boost (PL2 / sPPT)": "CPU 부스트 전력 (PL2 / sPPT)",
-  "NVIDIA Dynamic Boost": "NVIDIA Dynamic Boost",
-  "GPU Temp Target": "GPU 온도 목표",
+  "CPU Sustained Power (PL1 / SPL)": "CPU 지속 전력 (PL1 / SPL)",
+  "CPU Peak Boost Power (PL2 / sPPT)": "CPU 순간 부스트 전력 (PL2 / sPPT)",
+  "GPU Extra Power (Dynamic Boost)": "GPU 추가 전력 (Dynamic Boost)",
+  "GPU Target Temperature": "GPU 목표 온도",
+  "Max power the CPU can keep using steadily while gaming or working (lower = cooler & quieter)": "평소 게임·작업 시 CPU가 꾸준히 쓸 수 있는 최대 전력 (낮출수록 발열·소음 감소)",
+  "Peak boost power for short bursts like launching apps or loading": "앱 실행·로딩 등 짧은 순간에 터지는 최대 부스트 전력",
+  "Extra power supplied to the graphics card (higher = more FPS, but more heat)": "그래픽카드에 추가로 공급하는 전력 (높일수록 게임 프레임 상승, 발열 증가)",
+  "Temperature the GPU aims to stay at (higher = more performance headroom, but hotter)": "GPU가 성능 제한 없이 버틸 목표 온도 (높일수록 성능 여유, 발열 증가)",
   "Apply Power Limits": "전력 제한 적용",
 
   // RGB
@@ -147,8 +151,9 @@ const KO: Record<string, string> = {
 
   // Settings
   "Application & System Tray": "앱 & 시스템 트레이",
-  "Start with Windows": "Windows 시작 시 자동 실행",
-  "Launch SCAR COMMAND automatically at Windows sign-in (HKCU\\...\\Run)": "윈도우 로그인 시 SCAR COMMAND 자동 실행 (HKCU\\...\\Run)",
+  "Launch at Windows startup": "Windows 시작 시 자동 실행",
+  "Starts SCAR COMMAND quietly in the tray when you sign in to Windows (no admin rights needed)": "Windows 로그인 시 SCAR COMMAND를 트레이에서 조용히 자동 실행합니다 (관리자 권한 필요 없음)",
+  "Startup setting error: ": "자동 실행 설정 오류: ",
   "Minimize to System Tray on Close": "닫을 때 시스템 트레이로 최소화",
   "Keeps NFC Key detection running in the background when the window is closed": "창을 닫아도 백그라운드에서 NFC 키 실시간 감지를 유지합니다",
   "Display language": "표시 언어",

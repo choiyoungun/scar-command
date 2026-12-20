@@ -128,33 +128,37 @@ export function FansPowerTab({ config, onApplyFanCurve, onApplyPower }: Props) {
 
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300">{t("CPU Sustained (PL1 / SPL)")}</span>
+              <span className="text-slate-300">{t("CPU Sustained Power (PL1 / SPL)")}</span>
               <span className="font-mono font-bold text-[#00E5FF]">{pl1} W</span>
             </div>
+            <p className="text-[10px] leading-snug text-slate-500">{t("Max power the CPU can keep using steadily while gaming or working (lower = cooler & quieter)")}</p>
             <input type="range" min={15} max={135} value={pl1} onChange={(e) => setPl1(Number(e.target.value))} className="w-full" />
           </div>
 
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300">{t("CPU Boost (PL2 / sPPT)")}</span>
+              <span className="text-slate-300">{t("CPU Peak Boost Power (PL2 / sPPT)")}</span>
               <span className="font-mono font-bold text-[#00E5FF]">{pl2} W</span>
             </div>
+            <p className="text-[10px] leading-snug text-slate-500">{t("Peak boost power for short bursts like launching apps or loading")}</p>
             <input type="range" min={15} max={150} value={pl2} onChange={(e) => setPl2(Number(e.target.value))} className="w-full" />
           </div>
 
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300">{t("NVIDIA Dynamic Boost")}</span>
+              <span className="text-slate-300">{t("GPU Extra Power (Dynamic Boost)")}</span>
               <span className="font-mono font-bold text-[#FF1744]">{gpuBoost} W</span>
             </div>
+            <p className="text-[10px] leading-snug text-slate-500">{t("Extra power supplied to the graphics card (higher = more FPS, but more heat)")}</p>
             <input type="range" min={5} max={25} step={5} value={gpuBoost} onChange={(e) => setGpuBoost(Number(e.target.value))} className="w-full" />
           </div>
 
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs">
-              <span className="text-slate-300">{t("GPU Temp Target")}</span>
+              <span className="text-slate-300">{t("GPU Target Temperature")}</span>
               <span className="font-mono font-bold text-amber-400">{gpuTemp} °C</span>
             </div>
+            <p className="text-[10px] leading-snug text-slate-500">{t("Temperature the GPU aims to stay at (higher = more performance headroom, but hotter)")}</p>
             <input type="range" min={75} max={87} value={gpuTemp} onChange={(e) => setGpuTemp(Number(e.target.value))} className="w-full" />
           </div>
         </div>

@@ -64,17 +64,36 @@ fn get_config(state: State<'_, AppState>) -> AppConfig {
 
 #[tauri::command]
 fn save_app_config(state: State<'_, AppState>, cfg: AppConfig) -> Result<(), String> {
-    let prev_startup = state.config.lock().unwrap().start_with_windows;
-    if prev_startup != cfg.start_with_windows {
-        let _ = config::set_windows_startup(cfg.start_with_windows);
-    }
+    // Autostart is owned by the registry (see get_autostart / set_autostart);
+    // never rewrite the Run entry from a possibly stale config copy.
     config::save_config(&cfg)?;
     *state.config.lock().unwrap() = cfg;
     Ok(())
 }
 
+/// Real autostart state, read from HKCU\...\Run (not from the saved config).
+#[tauri::command]
+fn get_autostart() -> bool {
+    config::get_windows_startup()
+}
+
+/// Enable/disable launch at Windows sign-in (HKCU Run, no admin needed). Returns the real state afterwards.
+#[tauri::command]
+fn set_autostart(state: State<'_, AppState>, enable: bool) -> Result<bool, String> {
+    config::set_windows_startup(enable)?;
+    let actual = config::get_windows_startup();
+    let snapshot = {
+        let mut cfg = state.config.lock().unwrap();
+        cfg.start_with_windows = actual;
+        cfg.clone()
+    };
+    config::save_config(&snapshot)?;
+    Ok(actual)
+}
+
 #[tauri::command]
 fn get_hardware_info() -> hardware::HardwareInfo {
+
     let sys = System::new_all();
     hardware::detect(&sys)
 }
@@ -281,6 +300,13 @@ pub fn run() {
             tray_menu: Mutex::new(None),
         })
         .setup(move |app| {
+            // Started by the Windows Run entry with --minimized: stay in the tray.
+            if std::env::args().any(|a| a == "--minimized") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+
             // System Tray
             let open_i = MenuItem::with_id(app, "open", "SCAR COMMAND 열기", true, None::<&str>)?;
             let silent_i = MenuItem::with_id(app, "silent", "모드: 저소음 (Silent)", true, None::<&str>)?;
@@ -364,6 +390,8 @@ pub fn run() {
             save_app_config,
             get_telemetry,
             get_hardware_info,
+            get_autostart,
+            set_autostart,
             set_tray_language,
             set_performance_mode,
             set_battery_limit,

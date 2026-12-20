@@ -110,7 +110,7 @@ export default function App() {
             </h1>
             <div className="text-[11px] text-slate-400 font-mono">
               {hardware
-                ? [hardware.model, hardware.cpu, hardware.gpu ? hardware.gpu + (hardware.gpu_vram_gb ? ' ${hardware.gpu_vram_gb}GB' : "") : null]
+                ? [hardware.model, hardware.cpu, hardware.gpu ? hardware.gpu + (hardware.gpu_vram_gb ? `${hardware.gpu_vram_gb}GB` : "") : null]
                     .filter(Boolean)
                     .join(" · ")
                 : t("Detecting hardware...")}

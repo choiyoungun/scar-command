@@ -20,7 +20,7 @@ type Msg = { key: string; vars?: Record<string, string | number>; extra?: string
 
 export function UpdateCard({ autoCheckOnLaunch }: { autoCheckOnLaunch: boolean }) {
   const { t } = useI18n();
-  const [version, setVersion] = useState("1.0.0");
+  const [version, setVersion] = useState("1.0.1");
   const [phase, setPhase] = useState<Phase>("idle");
   const [msg, setMsg] = useState<Msg>({ key: "Not checked yet." });
   const [update, setUpdate] = useState<Update | null>(null);
