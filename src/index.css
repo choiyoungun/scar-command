@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+:root {
+  --scar-bg: #08090D;
+  --scar-panel: #0E1118;
+  --scar-panel-2: #131824;
+  --scar-crimson: #FF1744;
+  --scar-cyan: #00E5FF;
+}
+
+body {
+  background-color: #08090D;
+  background-image:
+    radial-gradient(circle at 15% 15%, rgba(255, 23, 68, 0.08), transparent 40%),
+    radial-gradient(circle at 85% 80%, rgba(0, 229, 255, 0.07), transparent 42%),
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+  font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+.cyber-card {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(0, 229, 255, 0.05), transparent 28%),
+    linear-gradient(155deg, rgba(19, 24, 36, 0.94), rgba(11, 13, 20, 0.97));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(0, 229, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+}
+
+.cyber-card::before,
+.cyber-card::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: 16px;
+  height: 16px;
+}
+.cyber-card::before {
+  left: 0;
+  top: 0;
+  border-left: 2px solid rgba(255, 23, 68, 0.85);
+  border-top: 2px solid rgba(255, 23, 68, 0.85);
+  filter: drop-shadow(0 0 4px rgba(255, 23, 68, 0.7));
+}
+.cyber-card::after {
+  right: 0;
+  bottom: 0;
+  border-right: 2px solid rgba(0, 229, 255, 0.75);
+  border-bottom: 2px solid rgba(0, 229, 255, 0.75);
+  filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.6));
+}
+
+.cyber-card-crimson {
+  border-color: rgba(255, 23, 68, 0.45);
+  box-shadow: 0 0 24px rgba(255, 23, 68, 0.14), inset 0 1px 0 rgba(255, 23, 68, 0.25);
+}
+
+.cyber-card-cyan {
+  border-color: rgba(0, 229, 255, 0.4);
+  box-shadow: 0 0 24px rgba(0, 229, 255, 0.12), inset 0 1px 0 rgba(0, 229, 255, 0.25);
+}
+
+@keyframes auraRainbow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes auraBreath {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+@keyframes auraStrobe {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.1; }
+}
+
+.animate-aura-rainbow {
+  background: linear-gradient(90deg, #ff1744, #ff9100, #ffee00, #00e676, #00e5ff, #651fff, #ff1744);
+  background-size: 200% 100%;
+  animation: auraRainbow 2.8s linear infinite;
+}
+
+.animate-aura-breath {
+  animation: auraBreath 2.4s ease-in-out infinite;
+}
+
+.animate-aura-strobe {
+  animation: auraStrobe 0.65s steps(2, end) infinite;
+}
+
+input[type="range"] {
+  accent-color: #FF1744;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #08090D;
+}
+::-webkit-scrollbar-thumb {
+  background: #232A3B;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #FF1744;
+}

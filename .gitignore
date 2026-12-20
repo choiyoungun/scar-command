@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Tauri signing keys / secrets - never commit
+.tauri/
+*.key
+*.pem
+.env
+.env.*
+
+# Logs & OS cruft
+*.log
+Thumbs.db
+.DS_Store

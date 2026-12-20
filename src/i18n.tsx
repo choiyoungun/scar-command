@@ -1,0 +1,289 @@
+import { invoke } from "@tauri-apps/api/core";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+
+export type Lang = "ko" | "en";
+const KEY = "scar-command.lang";
+
+/** English text -> Korean. Keys are the English source strings used in the UI. */
+const KO: Record<string, string> = {
+  // Titlebar / window
+  "Minimize": "최소화",
+  "Maximize": "최대화",
+  "Restore": "복원",
+  "Close": "닫기",
+  "Language": "언어",
+
+  // Sidebar
+  "Dashboard": "대시보드",
+  "Performance · GPU · Display": "성능 · GPU · 디스플레이",
+  "Fans & Power": "팬 & 전력",
+  "Fan curves · Power limits": "팬 커브 · 전력 제한",
+  "RGB Lighting": "RGB 조명",
+  "Aura compatible · Keyboard lighting": "Aura 호환 · 키보드 조명",
+  "NFC Key": "NFC 키",
+  "Keystone II compatible · Shadow Vault": "Keystone II 호환 · Shadow Vault",
+  "Settings": "설정",
+  "Startup · Tray · Updates": "시작 · 트레이 · 업데이트",
+  "Unsupported · No NFC reader": "미지원 · NFC 리더 없음",
+  "Unsupported": "미지원",
+  "Hardware Links": "하드웨어 연결",
+  "CONTROL SUITE": "컨트롤 스위트",
+  "SUITE": "스위트",
+
+  // Header titles
+  "Command Center": "커맨드 센터",
+  "Thermal & Power Matrix": "발열 & 전력 매트릭스",
+  "RGB Lighting (Aura compatible)": "RGB 조명 (Aura 호환)",
+  "NFC Key (Keystone II compatible)": "NFC 키 (Keystone II 호환)",
+  "System Settings": "시스템 설정",
+  "Detecting hardware...": "하드웨어 감지 중...",
+  "NFC KEY · Unsupported": "NFC 키 · 미지원",
+  "INSERTED": "삽입됨",
+  "REMOVED": "분리됨",
+  "NFC Standby": "NFC 대기",
+
+  // Dashboard
+  "Performance Profile": "성능 프로필",
+  "SILENT": "저소음",
+  "BALANCED": "밸런스",
+  "TURBO": "터보",
+  "Quiet · Battery": "저소음 · 배터리",
+  "Balanced · Standard": "밸런스 · 표준",
+  "Turbo · Max power": "터보 · 최대 퍼포먼스",
+  "Quiet fans for library & work": "도서관·작업용 정숙 팬",
+  "Balance of performance and thermals": "성능과 발열의 균형",
+  "Full GPU power + max fans": "GPU 최대 성능 + 최대 팬",
+  "ACTIVE": "사용 중",
+  "CPU Load": "CPU 사용률",
+  "CPU Fan": "CPU 팬",
+  "GPU Fan": "GPU 팬",
+  "CPU cooler": "CPU 쿨러",
+  "GPU cooler": "GPU 쿨러",
+  "iGPU / Eco Standby": "내장 GPU / Eco 대기",
+  "GPU MUX Mode": "GPU MUX 모드",
+  "Switching to Ultimate MUX requires a reboot.": "Ultimate MUX 전환 시 재부팅이 필요합니다.",
+  "Display": "디스플레이",
+  "Panel Overdrive (3ms)": "패널 오버드라이브 (3ms)",
+  "Battery Limit": "배터리 충전 제한",
+  "60% (max lifespan)": "60% (수명 최우선)",
+  "80% (recommended)": "80% (권장)",
+
+  // Fans & Power
+  "Custom Fan Curve": "사용자 팬 커브",
+  "Apply {target} Fan Curve": "{target} 팬 커브 적용",
+  "CPU & GPU Power Limits": "CPU & GPU 전력 제한",
+  "CPU Sustained (PL1 / SPL)": "CPU 지속 전력 (PL1 / SPL)",
+  "CPU Boost (PL2 / sPPT)": "CPU 부스트 전력 (PL2 / sPPT)",
+  "NVIDIA Dynamic Boost": "NVIDIA Dynamic Boost",
+  "GPU Temp Target": "GPU 온도 목표",
+  "Apply Power Limits": "전력 제한 적용",
+
+  // RGB
+  "RGB Lighting · Aura compatible (VID_0B05 & PID_19B6)": "RGB 조명 · Aura 호환 (VID_0B05 & PID_19B6)",
+  "HID INTERFACE READY": "HID 인터페이스 준비됨",
+  "HID NOT DETECTED": "HID 감지 안 됨",
+  "Static": "고정",
+  "Breathing": "브리딩",
+  "Color Cycle": "컬러 순환",
+  "Rainbow": "레인보우",
+  "Strobing": "스트로빙",
+  "Off": "끄기",
+  "Solid single color": "단색 고정",
+  "Dual-color breathing": "듀얼 컬러 숨쉬기",
+  "Spectrum cycle": "스펙트럼 순환",
+  "Neon wave": "네온 웨이브",
+  "Pulse blink": "펄스 점멸",
+  "Turn lighting off": "조명 끄기",
+  "Colors & Presets": "색상 & 프리셋",
+  "Primary": "기본 색상",
+  "Secondary": "보조 색상",
+  "Crimson": "크림슨",
+  "Cyber Cyan": "사이버 시안",
+  "Plasma Violet": "플라즈마 바이올렛",
+  "Toxic Neon": "톡식 네온",
+  "Stealth White": "스텔스 화이트",
+  "Brightness (0–3)": "밝기 (0–3)",
+  "Level {n}": "레벨 {n}",
+  "Effect Speed": "효과 속도",
+  "slow": "느림",
+  "medium": "보통",
+  "fast": "빠름",
+  "Apply RGB Lighting to Keyboard": "키보드에 RGB 조명 적용",
+
+  // NFC Key
+  "This device has no NFC Keystone reader, so NFC Key features were disabled automatically.": "이 기기에는 NFC 키스톤 리더가 없어 자동으로 비활성화되었습니다.",
+  "Live UID:": "현재 UID:",
+  "Registered:": "등록됨:",
+  "Any NFC key": "모든 NFC 키",
+  "None": "없음",
+  "Enable automatic NFC Key actions": "NFC 키 자동 동작 활성화",
+  "Allow only my registered NFC Key UID": "내 등록 NFC 키 UID만 허용",
+  "Bind Current UID": "현재 UID 등록",
+  "Shadow Vault (hidden virtual VHDX drive)": "Shadow Vault (가상 비밀 드라이브 VHDX)",
+  "MOUNTED": "마운트됨",
+  "LOCKED / HIDDEN": "잠김 / 숨김",
+  "NOT CREATED": "생성 안 됨",
+  "(Mounting/creating requires Windows UAC administrator approval)": "(마운트/생성 시 Windows UAC 관리자 권한 필요)",
+  "Create 2GB Vault": "2GB 볼트 생성",
+  "Mount": "마운트",
+  "Unmount": "마운트 해제",
+  "On NFC Key Insert": "NFC 키 꽂았을 때",
+  "On NFC Key Remove": "NFC 키 뺐을 때",
+  "Test": "테스트",
+  "Auto-switch performance mode": "성능 모드 자동 전환",
+  "Apply RGB lighting preset": "RGB 조명 프리셋 적용",
+  "Auto-mount Shadow Vault virtual drive": "Shadow Vault 가상 드라이브 자동 마운트",
+  "Open Explorer after mounting": "마운트 후 탐색기 자동 열기",
+  "Auto-launch app/script": "지정 앱/스크립트 자동 실행",
+  "e.g. C:\\Program Files\\Steam\\steam.exe": "예: C:\\Program Files\\Steam\\steam.exe",
+  "Show gaming HUD notification": "게이밍 HUD 알림 표시",
+  "Lock & hide Shadow Vault immediately (Unmount)": "Shadow Vault 즉시 잠금 · 숨김 (Unmount)",
+  "Lock Windows immediately (LockWorkStation)": "Windows 화면 즉시 잠금 (LockWorkStation)",
+  "Minimize all windows (Stealth mode)": "모든 창 최소화 (Stealth 모드)",
+  "Switch performance mode": "성능 모드 전환",
+  "Turn off / dim RGB lighting": "RGB 조명 끄기 / 낮추기",
+  "Off (0%)": "끄기 (0%)",
+  "Dim (33%)": "낮춤 (33%)",
+
+  // Settings
+  "Application & System Tray": "앱 & 시스템 트레이",
+  "Start with Windows": "Windows 시작 시 자동 실행",
+  "Launch SCAR COMMAND automatically at Windows sign-in (HKCU\\...\\Run)": "윈도우 로그인 시 SCAR COMMAND 자동 실행 (HKCU\\...\\Run)",
+  "Minimize to System Tray on Close": "닫을 때 시스템 트레이로 최소화",
+  "Keeps NFC Key detection running in the background when the window is closed": "창을 닫아도 백그라운드에서 NFC 키 실시간 감지를 유지합니다",
+  "Display language": "표시 언어",
+  "Choose Korean or English for the interface": "인터페이스 언어를 한국어 또는 English로 선택합니다",
+  "App Version:": "앱 버전:",
+  "Config File:": "설정 파일:",
+  "Detected Hardware:": "감지된 하드웨어:",
+  "Supported": "지원",
+  "Protocols:": "프로토콜:",
+
+  // Updater
+  "Software Update": "소프트웨어 업데이트",
+  "Current version": "현재 버전",
+  "Not checked yet.": "아직 업데이트를 확인하지 않았습니다.",
+  "Checking for updates...": "업데이트 확인 중...",
+  "You're on the latest version.": "최신 버전을 사용 중입니다.",
+  "New version v{v} available": "새 버전 v{v} 사용 가능",
+  "Automatic update check failed: ": "자동 업데이트 확인 실패: ",
+  "Update check failed: ": "업데이트 확인 실패: ",
+  " (check your internet connection and the GitHub Releases repository setting)": " (인터넷 연결 및 GitHub Releases 저장소 설정을 확인하세요)",
+  "Downloading v{v}...": "v{v} 다운로드 중...",
+  "Installed. Restarting...": "설치 완료. 앱을 재시작합니다...",
+  "Update installation failed: ": "업데이트 설치 실패: ",
+  "Check for updates": "업데이트 확인",
+  "Update now & restart": "지금 업데이트 및 재시작",
+  "Check for updates automatically on launch": "시작 시 자동으로 업데이트 확인",
+  "Checks GitHub Releases for a new version when the app starts (default ON)": "앱을 켤 때 GitHub Releases에서 새 버전을 확인합니다 (기본 ON)",
+  "Only GitHub Releases installers that pass signature verification (minisign) are applied.": "업데이트는 서명 검증(minisign)을 통과한 GitHub Releases 설치 파일만 적용됩니다.",
+
+  // HUD toasts
+  "Init error: ": "초기화 오류: ",
+  "Config save error: ": "설정 저장 오류: ",
+  "Performance Mode": "성능 모드",
+  "ACPI Error: ": "ACPI 오류: ",
+  "GPU Mode Error: ": "GPU 모드 오류: ",
+  "Battery Charge Limit": "배터리 충전 제한",
+  "Battery Limit Error: ": "배터리 제한 오류: ",
+  "Display Refresh": "디스플레이 주사율",
+  "Display Error: ": "디스플레이 오류: ",
+  "Panel Overdrive": "패널 오버드라이브",
+  "Overdrive Error: ": "오버드라이브 오류: ",
+  "{fan} Custom Fan Curve Applied": "{fan} 사용자 팬 커브 적용됨",
+  "Fan Curve Error: ": "팬 커브 오류: ",
+  "Power Limits Applied (PL1 {pl1}W / PL2 {pl2}W / GPU +{boost}W)": "전력 제한 적용됨 (PL1 {pl1}W / PL2 {pl2}W / GPU +{boost}W)",
+  "Power Limit Error: ": "전력 제한 오류: ",
+  "RGB Lighting Applied ({mode})": "RGB 조명 적용됨 ({mode})",
+  "RGB HID Error: ": "RGB HID 오류: ",
+  "NFC Key UID Bound: {uid}": "NFC 키 UID 등록됨: {uid}",
+  "Vault Error: ": "볼트 오류: ",
+  "Vault Mount Error: ": "볼트 마운트 오류: ",
+  "Vault Unmount Error: ": "볼트 해제 오류: ",
+  // Backend event / message strings
+  "Keystone detected": "NFC 키 감지됨",
+  "Slot empty": "NFC 키 분리됨",
+  "No NFC/SmartCard reader found": "NFC/스마트카드 리더 없음",
+  "WinSCard unavailable": "WinSCard 사용 불가",
+  "Executed Insert actions": "삽입 동작 실행됨",
+  "Executed Remove actions": "분리 동작 실행됨",
+};
+
+export type TFunc = (key: string, vars?: Record<string, string | number>) => string;
+
+interface Ctx {
+  lang: Lang;
+  setLang: (l: Lang) => void;
+  t: TFunc;
+}
+
+const I18nContext = createContext<Ctx>({ lang: "ko", setLang: () => {}, t: (k) => k });
+
+function readLang(): Lang {
+  try {
+    return localStorage.getItem(KEY) === "en" ? "en" : "ko";
+  } catch {
+    return "ko";
+  }
+}
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(readLang);
+
+  const setLang = useCallback((l: Lang) => {
+    setLangState(l);
+    try {
+      localStorage.setItem(KEY, l);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    invoke("set_tray_language", { lang }).catch(() => {});
+  }, [lang]);
+
+  const t = useCallback<TFunc>(
+    (key, vars) => {
+      let s = lang === "ko" ? KO[key] ?? key : key;
+      if (vars) {
+        for (const [k, v] of Object.entries(vars)) s = s.split("{" + k + "}").join(String(v));
+      }
+      return s;
+    },
+    [lang],
+  );
+
+  const value = useMemo(() => ({ lang, setLang, t }), [lang, setLang, t]);
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useI18n() {
+  return useContext(I18nContext);
+}
+
+export function LanguageToggle({ compact = false }: { compact?: boolean }) {
+  const { lang, setLang, t } = useI18n();
+  const btn = (l: Lang, label: string) => (
+    <button
+      onClick={() => setLang(l)}
+      aria-pressed={lang === l}
+      className={
+        "px-2 py-0.5 text-[10px] font-black tracking-widest rounded-xs transition-colors cursor-pointer " +
+        (lang === l ? "bg-[#FF1744] text-white shadow-[0_0_10px_rgba(255,23,68,0.5)]" : "text-slate-400 hover:text-white")
+      }
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div
+      className={"flex items-center gap-0.5 p-0.5 rounded-sm border border-white/15 bg-black/40 " + (compact ? "" : "shrink-0")}
+      title={t("Language")}
+      aria-label={t("Language")}
+    >
+      {btn("ko", "KO")}
+      <span className="text-slate-600 text-[10px]">/</span>
+      {btn("en", "EN")}
+    </div>
+  );
+}

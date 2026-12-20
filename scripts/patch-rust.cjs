@@ -1,0 +1,16 @@
+const fs = require("fs");
+const dir = "C:/Projects/scar-command/src-tauri/src";
+let acpi = fs.readFileSync(dir + "/acpi.rs", "utf8");
+acpi = acpi.replace(/let path: Vec<u16> = .*?;/, 'let path: Vec<u16> = "\\\\.\\ATKACPI\\0".encode_utf16().collect();');
+acpi = acpi.replace(/return Err\("Cannot open.*?\);/, 'return Err("Cannot open ATKACPI (ensure ASUS System Control Interface v3 is installed)".into());');
+fs.writeFileSync(dir + "/acpi.rs", acpi);
+let cfg = fs.readFileSync(dir + "/config.rs", "utf8");
+cfg = cfg.replace(/let subkey: Vec<u16> = [\s\S]*?\.collect\(\);/, 'let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Run\\0".encode_utf16().collect();');
+fs.writeFileSync(dir + "/config.rs", cfg);
+let aura = fs.readFileSync(dir + "/aura.rs", "utf8");
+aura = aura.replace("if dev_info == INVALID_HANDLE_VALUE {", "if dev_info == INVALID_HANDLE_VALUE as isize {");
+fs.writeFileSync(dir + "/aura.rs", aura);
+let ks = fs.readFileSync(dir + "/keystone.rs", "utf8");
+ks = ks.replace("let event_label = if is_initial {", "let event_label: String = if is_initial {");
+fs.writeFileSync(dir + "/keystone.rs", ks);
+console.log("Patched 4 Rust files cleanly");

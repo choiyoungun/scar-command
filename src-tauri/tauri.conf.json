@@ -1,0 +1,62 @@
+{
+    "$schema":  "https://schema.tauri.app/config/2",
+    "productName":  "SCAR COMMAND",
+    "version":  "1.0.0",
+    "identifier":  "com.scarcommand.app",
+    "build":  {
+                  "beforeDevCommand":  "npm run dev",
+                  "devUrl":  "http://localhost:1420",
+                  "beforeBuildCommand":  "npm run build",
+                  "frontendDist":  "../dist"
+              },
+    "app":  {
+                "windows":  [
+                                {
+                                    "title":  "SCAR COMMAND",
+                                    "width":  1180,
+                                    "height":  760,
+                                    "minWidth":  980,
+                                    "minHeight":  640,
+                                    "resizable":  true,
+                                    "fullscreen":  false,
+        "decorations": false,
+                                    "backgroundColor":  "#08090D"
+                                }
+                            ],
+                "security":  {
+                                 "csp":  null
+                             }
+            },
+    "bundle":  {
+                   "active":  true,
+                   "targets":  [
+                                   "nsis"
+                               ],
+                   "createUpdaterArtifacts":  true,
+                   "icon":  [
+                                "icons/32x32.png",
+                                "icons/128x128.png",
+                                "icons/128x128@2x.png",
+                                "icons/icon.ico"
+                            ],
+                   "publisher":  "SCAR COMMAND contributors",
+                   "shortDescription":  "Hardware control center for ASUS ROG Strix SCAR laptops",
+                   "license":  "MIT",
+                   "windows":  {
+                                   "nsis":  {
+                                                "installMode":  "currentUser"
+                                            }
+                               }
+               },
+    "plugins":  {
+                    "updater":  {
+                                    "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY2MURCNzMwNTY5NEFEMDcKUldRSHJaUldNTGNkOWc3N2dWRnhicVU3K0ZkOEkzdDZRa2diZWFQZWtiaFNBRWExZS94WlUwczAK",
+                                    "endpoints":  [
+                                                      "https://github.com/OWNER_PLACEHOLDER/scar-command/releases/latest/download/latest.json"
+                                                  ],
+                                    "windows":  {
+                                                    "installMode":  "passive"
+                                                }
+                                }
+                }
+}
