@@ -26,12 +26,12 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
   const items: { id: TabId; label: string; sub: string; icon: typeof Cpu; show: boolean }[] = [
     { id: "dashboard", label: "Dashboard", sub: isDesktop ? "System & GPU" : "Perf & GPU", icon: Cpu, show: true },
     { id: "fans", label: "Fan & Power", sub: "Curves · PL1/PL2", icon: Fan, show: showFans },
-    { id: "power", label: "Power Options", sub: "Plans · CPU Boost", icon: Zap, show: true },
+    { id: "power", label: "Power Options", sub: "Plans · Boost · Net Fix", icon: Zap, show: true },
     { id: "aura", label: "RGB Lighting", sub: "Direct HID", icon: Palette, show: showAura },
     { id: "razer", label: "Razer Mouse", sub: "DPI · Battery · RGB", icon: Mouse, show: showRazer },
     { id: "keyboard", label: "Keyboard", sub: "BT · Remap · Macros", icon: Keyboard, show: true },
     { id: "keystone", label: "NFC Key", sub: "Keystone II · Vault", icon: KeyRound, show: showNfc },
-    { id: "drivers", label: "Drivers & BIOS", sub: "ASUS Official API", icon: DownloadCloud, show: showDrivers },
+    { id: "drivers", label: "Drivers & BIOS", sub: "ASUS · MS Catalog", icon: DownloadCloud, show: true },
     { id: "settings", label: "Settings", sub: "Modules · Startup", icon: Settings, show: true },
   ];
 

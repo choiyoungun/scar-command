@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BatteryCharging, Crosshair, Gauge, Mouse, Palette, RefreshCw } from "lucide-react";
 import { RazerMouseStatus } from "../types";
@@ -27,6 +27,118 @@ function hexToRgb(hex: string): [number, number, number] {
   ];
 }
 
+// ---------------------------------------------------------------------------
+// Logo RGB live preview: original, trademark-free top-down gaming mouse silhouette
+// ---------------------------------------------------------------------------
+type LogoRgbMode = "static" | "breathing" | "spectrum" | "off";
+
+const scarMousePreviewCss = `
+@keyframes scarMouseBreath {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 1; }
+}
+@keyframes scarMouseSpectrum {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+.scar-mouse-led-breath { animation: scarMouseBreath 3.2s ease-in-out infinite; }
+.scar-mouse-led-spectrum { animation: scarMouseSpectrum 6s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .scar-mouse-led-breath, .scar-mouse-led-spectrum { animation: none; }
+}
+`;
+
+const MOUSE_SHELL =
+  "M60 4 C82 4 95 17 97 42 C99 66 96 86 98 108 C100 132 95 154 82 168 C74 176 46 176 38 168 C25 154 20 132 22 108 C24 86 21 66 23 42 C25 17 38 4 60 4 Z";
+
+function MouseLogoPreview({ mode, color, brightness }: { mode: LogoRgbMode; color: string; brightness: number }) {
+  // Device brightness is 0-255
+  const level = Math.max(0, Math.min(1, brightness / 255));
+  const lit = mode !== "off" && level > 0;
+  const ledColor = mode === "spectrum" ? "#FF2BD6" : color;
+  const animClass = !lit ? "" : mode === "breathing" ? "scar-mouse-led-breath" : mode === "spectrum" ? "scar-mouse-led-spectrum" : "";
+
+  return (
+    <div
+      className="shrink-0 w-[84px] h-[124px] flex items-center justify-center rounded-xs border border-white/10 bg-black/30"
+      role="img"
+      aria-label={"Logo RGB preview: " + mode + " " + Math.round(level * 100) + "%"}
+    >
+      <style>{scarMousePreviewCss}</style>
+      <svg viewBox="0 0 120 182" width="72" height="110" aria-hidden="true">
+        <defs>
+          <linearGradient id="scarMouseShellGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#1B2230" />
+            <stop offset="1" stopColor="#0B0F17" />
+          </linearGradient>
+          <radialGradient id="scarMouseGlowGrad" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stopColor={ledColor} stopOpacity="0.85" />
+            <stop offset="0.55" stopColor={ledColor} stopOpacity="0.25" />
+            <stop offset="1" stopColor={ledColor} stopOpacity="0" />
+          </radialGradient>
+          <clipPath id="scarMouseShellClip">
+            <path d={MOUSE_SHELL} />
+          </clipPath>
+        </defs>
+
+        {/* Shell */}
+        <path d={MOUSE_SHELL} fill="url(#scarMouseShellGrad)" stroke="#3A4558" strokeWidth="1.6" />
+
+        {/* Side grips */}
+        <g clipPath="url(#scarMouseShellClip)" fill="none" stroke="#2A3446" strokeWidth="1.4">
+          <path d="M22 92 L30 96 M21 102 L30 106 M21 112 L30 116 M22 122 L30 126" />
+          <path d="M98 92 L90 96 M99 102 L90 106 M99 112 L90 116 M98 122 L90 126" />
+        </g>
+
+        {/* L / R button split + button seam */}
+        <g fill="none" stroke="#2F3A4C" strokeWidth="1.3">
+          <path d="M60 5 L60 70" />
+          <path d="M25 70 C40 78 80 78 95 70" />
+        </g>
+
+        {/* Scroll wheel */}
+        <rect x="55" y="22" width="10" height="24" rx="5" fill="#0A0D13" stroke="#46536A" strokeWidth="1.2" />
+        <path d="M57 30 L63 30 M57 34 L63 34 M57 38 L63 38" stroke="#46536A" strokeWidth="0.9" />
+
+        {/* Palm-rest LED zone: original geometric cyber emblem (hex core + chevrons) */}
+        <g style={{ color: ledColor }}>
+          {lit && (
+            <g style={{ opacity: level }}>
+              <g className={animClass}>
+                <ellipse cx="60" cy="122" rx="30" ry="32" fill="url(#scarMouseGlowGrad)" />
+              </g>
+            </g>
+          )}
+          {/* unlit base */}
+          <g fill="none" stroke="#2A3446" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+            <path d="M60 104 L72 111 L72 125 L60 132 L48 125 L48 111 Z" />
+            <path d="M54 116 L60 112 L66 116 M54 121 L60 117 L66 121" />
+            <path d="M44 102 L60 92 L76 102 M44 134 L60 144 L76 134" />
+          </g>
+          {/* lit overlay */}
+          {lit && (
+            <g style={{ opacity: level }}>
+              <g
+                className={animClass}
+                fill="none"
+                stroke={ledColor}
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                style={{ filter: "drop-shadow(0 0 3px " + ledColor + ")" }}
+              >
+                <path d="M60 104 L72 111 L72 125 L60 132 L48 125 L48 111 Z" />
+                <path d="M54 116 L60 112 L66 116 M54 121 L60 117 L66 121" />
+                <path d="M44 102 L60 92 L76 102 M44 134 L60 144 L76 134" />
+              </g>
+            </g>
+          )}
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 export function RazerMouseTab({ onHud }: Props) {
   const { t } = useI18n();
   const [status, setStatus] = useState<RazerMouseStatus | null>(null);
@@ -50,8 +162,41 @@ export function RazerMouseTab({ onHud }: Props) {
     }
   };
 
+  // Silent background refresh: no spinner, no overlapping requests, keep last good state on errors
+  const silentInFlight = useRef(false);
+  const refreshSilent = async () => {
+    if (silentInFlight.current || document.visibilityState !== "visible") return;
+    silentInFlight.current = true;
+    try {
+      const s = await invoke<RazerMouseStatus>("get_razer_mouse_status");
+      setStatus(s);
+    } catch {
+      // transient HID read error: keep the last good state
+    } finally {
+      silentInFlight.current = false;
+    }
+  };
+
   useEffect(() => {
     refresh();
+    // Keep battery/charging/connection state live (e.g. charging cable unplugged)
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshSilent();
+    }, 5000);
+    const onFocus = () => {
+      void refreshSilent();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void refreshSilent();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const applyDpi = async (dpi: number) => {
@@ -245,6 +390,9 @@ export function RazerMouseTab({ onHud }: Props) {
               <Palette className="w-3.5 h-3.5 text-[#22C55E]" />
               {t("Logo RGB")}
             </div>
+            <div className="flex flex-wrap items-center gap-3">
+            <MouseLogoPreview mode={rgbMode} color={rgbColor} brightness={brightness} />
+            <div className="flex-1 min-w-[170px] space-y-3">
             <div className="grid grid-cols-4 gap-1.5">
               {rgbModes.map((m) => (
                 <button
@@ -283,6 +431,8 @@ export function RazerMouseTab({ onHud }: Props) {
                   className="flex-1 accent-[#22C55E] cursor-pointer"
                 />
               </div>
+            </div>
+            </div>
             </div>
           </div>
         )}

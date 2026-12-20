@@ -313,10 +313,21 @@ mod win {
         found
     }
 
+    /// Serializes all Razer feature-report transactions in this process so a background
+    /// status refresh can never interleave with an RGB/DPI/polling command and leave a
+    /// stale response in the device's feature-report buffer.
+    static HID_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn send_feature_report(
         dev: &RazerHidDevice,
         req: &[u8; RAZER_HID_BUF_LEN],
     ) -> Option<[u8; RAZER_HID_BUF_LEN]> {
+        let _guard = HID_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let wireless = lookup_razer_mouse(dev.pid).map(|m| m.wireless).unwrap_or(false);
+        // Wireless receivers need ~60 ms before the response is ready (OpenRazer waits 59.9 ms
+        // for the Viper Ultimate receiver); wired links answer within ~25 ms.
+        let first_delay = if wireless { 60 } else { 25 };
+        let max_rounds = if wireless { 4 } else { 3 };
         unsafe {
             // Try read/write handle first, fall back to access=0 (some Razer HID mouse interfaces require 0 on Windows)
             let mut h = CreateFileW(
@@ -343,40 +354,59 @@ mod win {
                 return None;
             }
 
-            let ok_set = HidD_SetFeature(
-                h,
-                req.as_ptr() as *const _,
-                RAZER_HID_BUF_LEN as u32,
-            );
-            if ok_set == 0 {
-                CloseHandle(h);
-                return None;
-            }
-
-            // Wait for mouse/dongle to prepare response (wireless takes ~25-40ms)
-            let mut resp;
-            for attempt in 0..4 {
-                std::thread::sleep(Duration::from_millis(if attempt == 0 { 25 } else { 20 }));
-                resp = [0u8; RAZER_HID_BUF_LEN];
-                resp[0] = 0x00;
-                let ok_get = HidD_GetFeature(
+            let mut result = None;
+            'rounds: for round in 0..max_rounds {
+                if round > 0 {
+                    // Back off before re-sending (wireless sleep wake-up / busy dongle)
+                    std::thread::sleep(Duration::from_millis(if wireless { 60 } else { 30 }));
+                }
+                let ok_set = HidD_SetFeature(
                     h,
-                    resp.as_mut_ptr() as *mut _,
+                    req.as_ptr() as *const _,
                     RAZER_HID_BUF_LEN as u32,
                 );
-                if ok_get != 0 {
-                    // status: 0x02 = success, 0x01 = busy (retry)
-                    if resp[1] == 0x02 {
-                        CloseHandle(h);
-                        return Some(resp);
+                if ok_set == 0 {
+                    continue 'rounds;
+                }
+
+                // Poll the response; keep polling on busy / not-ready / stale reports.
+                for attempt in 0..5 {
+                    let delay = if attempt == 0 { first_delay } else { 20 };
+                    std::thread::sleep(Duration::from_millis(delay));
+                    let mut resp = [0u8; RAZER_HID_BUF_LEN];
+                    resp[0] = 0x00;
+                    let ok_get = HidD_GetFeature(
+                        h,
+                        resp.as_mut_ptr() as *mut _,
+                        RAZER_HID_BUF_LEN as u32,
+                    );
+                    if ok_get == 0 {
+                        continue;
                     }
-                    if resp[1] != 0x01 {
-                        break;
+                    // Response must echo this request (class, command, transaction id);
+                    // otherwise it is a stale report from an earlier command.
+                    let matches = resp[7] == req[7] && resp[8] == req[8] && resp[2] == req[2];
+                    if !matches {
+                        continue;
+                    }
+                    match resp[1] {
+                        // 0x02 = success
+                        0x02 => {
+                            result = Some(resp);
+                            break 'rounds;
+                        }
+                        // 0x01 = busy, 0x00 = not ready yet: poll again
+                        0x01 | 0x00 => continue,
+                        // 0x04 = timeout / no response (common on wireless dongles): re-send
+                        0x04 => continue 'rounds,
+                        // 0x03 = failure, 0x05 = not supported, others: definitive
+                        _ => break 'rounds,
                     }
                 }
+                // Stayed busy / stale for all polls: re-send
             }
             CloseHandle(h);
-            None
+            result
         }
     }
 
@@ -501,12 +531,17 @@ mod win {
         let (dev, tx) = select_active_device().ok_or("No Razer mouse detected")?;
         // Set brightness first (VARSTORE=0x01, LOGO_LED=0x04)
         let _ = send_with_tx_fallback(&dev, tx, 0x0F, 0x04, 0x03, &[0x01, 0x04, brightness]);
+        if lookup_razer_mouse(dev.pid).map(|m| m.wireless).unwrap_or(false) {
+            // Give the wireless link time to settle before the effect command
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
 
         let res = match mode {
             "off" => send_with_tx_fallback(&dev, tx, 0x0F, 0x02, 0x06, &[0x01, 0x04, 0x00, 0x00, 0x00, 0x00]),
             "static" => send_with_tx_fallback(&dev, tx, 0x0F, 0x02, 0x09, &[0x01, 0x04, 0x01, 0x00, 0x00, 0x01, r, g, b]),
             "breathing" => send_with_tx_fallback(&dev, tx, 0x0F, 0x02, 0x09, &[0x01, 0x04, 0x02, 0x01, 0x00, 0x01, r, g, b]),
-            "spectrum" => send_with_tx_fallback(&dev, tx, 0x0F, 0x02, 0x06, &[0x01, 0x04, 0x04, 0x00, 0x00, 0x00]),
+            // Extended matrix spectrum effect id is 0x03 (0x04 = wave, rejected with status 0x05 on Viper Ultimate)
+            "spectrum" => send_with_tx_fallback(&dev, tx, 0x0F, 0x02, 0x06, &[0x01, 0x04, 0x03, 0x00, 0x00, 0x00]),
             _ => return Err(format!("Unsupported Razer RGB mode: {}", mode)),
         };
         if res.is_none() {

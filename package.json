@@ -1,6 +1,6 @@
 {
   "name": "scar-command",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "SCAR COMMAND — ASUS ROG Strix SCAR Hardware & Keystone II Control Center",
   "type": "module",
   "scripts": {

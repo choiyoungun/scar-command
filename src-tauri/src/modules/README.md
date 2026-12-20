@@ -33,3 +33,11 @@ Vendor-neutral Rust modules designed for 100% compatibility between **SCAR COMMA
 - `get_keyboard_devices() -> Vec<KeyboardDeviceInfo>`
 - `get_keyboard_ctl_config() -> KeyboardCtlConfig`
 - `set_keyboard_ctl_config(cfg: KeyboardCtlConfig) -> Result<KeyboardCtlConfig, String>`
+
+### 4. `net_stabilize.rs` — Network & Bluetooth Stabilization (Single-UAC)
+- `is_available() -> bool`
+- `get_net_stabilize_status() -> NetStabilizeStatus` (read-only, no UAC required)
+  - Inspects Windows Fast Startup (`HiberbootEnabled`), `powercfg` AC/DC (PCIe ASPM, Wireless Adapter Power Saving, USB Selective Suspend), WMI `root\wmi` `MSPower_DeviceEnable` for USB Root Hubs / Bluetooth / LAN / Wi-Fi, and Intel/Realtek NIC advanced properties (`MIMOPowerSaveMode`, `uAPSDSupport`, `EnableGreenEthernet`, `PowerSavingMode`, `*EEE`).
+- `apply_net_stabilize(req: NetStabilizeRequest) -> Result<NetStabilizeApplyResult, String>`
+  - Batches selected fixes into a single hidden UAC elevation (`ShellExecuteExW` `runas` + `SW_HIDE`, or direct when already elevated).
+- Helper exports for reuse: `is_process_elevated()`, `run_ps_script_elevated(path)`, `realtek_post_install_ps_snippet()`.

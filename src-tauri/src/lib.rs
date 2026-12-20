@@ -207,6 +207,42 @@ async fn fetch_asus_updates(model_override: Option<String>) -> Result<drivers::A
     .map_err(|e| format!("Task join error: {}", e))?
 }
 
+
+#[tauri::command]
+async fn get_net_stabilize_status() -> Result<modules::net_stabilize::NetStabilizeStatus, String> {
+    tauri::async_runtime::spawn_blocking(modules::net_stabilize::get_net_stabilize_status)
+        .await
+        .map_err(|e| format!("Task join error: {}", e))
+}
+
+#[tauri::command]
+async fn apply_net_stabilize(
+    req: modules::net_stabilize::NetStabilizeRequest,
+) -> Result<modules::net_stabilize::NetStabilizeApplyResult, String> {
+    tauri::async_runtime::spawn_blocking(move || modules::net_stabilize::apply_net_stabilize(req))
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+}
+
+#[tauri::command]
+async fn scan_catalog_drivers() -> Result<drivers::CatalogScanReport, String> {
+    tauri::async_runtime::spawn_blocking(drivers::scan_catalog_drivers)
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+}
+
+#[tauri::command]
+async fn install_catalog_driver(
+    update_id: String,
+    is_realtek_lan: bool,
+) -> Result<drivers::CatalogInstallResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        drivers::install_catalog_driver(&update_id, is_realtek_lan)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))?
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
@@ -571,6 +607,10 @@ pub fn run() {
             get_keyboard_devices,
             get_keyboard_ctl_config,
             set_keyboard_ctl_config,
+            get_net_stabilize_status,
+            apply_net_stabilize,
+            scan_catalog_drivers,
+            install_catalog_driver,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SCAR COMMAND");

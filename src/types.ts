@@ -234,6 +234,84 @@ export interface KeyboardDeviceInfo {
   battery_pct: number | null;
 }
 
+
+export interface PowerCfgItemStatus {
+  id: "pcie_aspm" | "wifi_power" | "usb_suspend" | string;
+  ac_value: number | null;
+  dc_value: number | null;
+  optimized: boolean;
+}
+
+export interface AdapterPropStatus {
+  adapter_name: string;
+  keyword: string;
+  display_name: string;
+  current_value: string;
+  target_value: string;
+  optimized: boolean;
+}
+
+export interface NetStabilizeStatus {
+  available: boolean;
+  is_elevated: boolean;
+  fast_startup_disabled: boolean | null;
+  powercfg_items: PowerCfgItemStatus[];
+  wmi_total_targets: number;
+  wmi_disabled_count: number;
+  wmi_requires_admin: boolean;
+  adapter_props: AdapterPropStatus[];
+  all_optimized: boolean;
+  summary_note: string;
+}
+
+export interface NetStabilizeRequest {
+  fast_startup: boolean;
+  powercfg: boolean;
+  wmi_power_mgmt: boolean;
+  adapter_advanced: boolean;
+  restore_fast_startup?: boolean;
+}
+
+export interface NetStabilizeApplyResult {
+  ok: boolean;
+  message: string;
+  status: NetStabilizeStatus;
+}
+
+export interface CatalogDriverItem {
+  device_name: string;
+  device_class: "Wi-Fi" | "Ethernet" | "Bluetooth" | string;
+  manufacturer: string;
+  hardware_id: string;
+  queried_id: string;
+  installed_version: string;
+  installed_date: string;
+  catalog_update_id: string | null;
+  catalog_title: string | null;
+  catalog_version: string | null;
+  catalog_date: string | null;
+  catalog_size: string | null;
+  catalog_products: string | null;
+  status: "update_available" | "up_to_date" | "not_found";
+  is_realtek_lan: boolean;
+}
+
+export interface CatalogScanReport {
+  items: CatalogDriverItem[];
+  updates_available: number;
+  fetched_at: string;
+}
+
+export interface CatalogInstallResult {
+  ok: boolean;
+  update_id: string;
+  cab_url: string;
+  signature_verified: boolean;
+  signer_subject: string;
+  realtek_power_reapplied: boolean;
+  message: string;
+}
+
 export type TabId =
   | "dashboard"
   | "fans"

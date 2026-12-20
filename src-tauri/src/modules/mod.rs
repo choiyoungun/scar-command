@@ -5,5 +5,6 @@
 //! and self-contained `serde` DTOs with zero ASUS- or Gigabyte-specific code.
 
 pub mod keyboard_ctl;
+pub mod net_stabilize;
 pub mod power_options;
 pub mod razer_mouse;

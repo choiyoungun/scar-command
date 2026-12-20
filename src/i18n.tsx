@@ -332,6 +332,56 @@ const KO: Record<string, string> = {
   "Macro removed": "매크로 삭제됨",
   "Keyboard Error: ": "키보드 오류: ",
 
+  // Sidebar updates
+  "Plans · Boost · Net Fix": "전원 · 부스트 · 통신 안정화",
+  "ASUS · MS Catalog": "ASUS · MS 공식 카탈로그",
+
+  // Network & Bluetooth Stabilization
+  "Network & Bluetooth Stabilization": "네트워크 · 블루투스 안정화",
+  "Fixes Wi-Fi, Bluetooth, and 2.5GbE LAN drops or wake glitches by disabling Windows power-saving traps in one UAC prompt.": "Windows 절전 옵션으로 인한 Wi-Fi·블루투스·2.5GbE 유선랜 끊김과 절전 복귀 오류를 UAC 1회로 일괄 안정화합니다.",
+  "Stabilized": "안정화됨",
+  "Needs Tuning": "점검 필요",
+  "Apply All Stabilization": "원클릭 전체 안정화",
+  "Applying...": "적용 중...",
+  "Checking...": "점검 중...",
+  "Windows Fast Startup": "Windows 빠른 시작",
+  "Disabled (Recommended)": "꺼짐 (권장)",
+  "Unknown": "확인 불가",
+  "Re-enable": "다시 켜기",
+  "Windows Power Plan (AC & DC)": "Windows 전원 관리 (AC & DC)",
+  "PCIe Link State Power Mgmt": "PCIe 링크 상태 전원 관리",
+  "Wireless Adapter Power Saving": "무선 어댑터 절전 모드",
+  "USB Selective Suspend": "USB 선택적 절전",
+  "Off / Max Perf": "끔 / 최대 성능",
+  "Power Saving On": "절전 켜짐",
+  "Device Power Management (WMI)": "장치 전원 관리 끄기 (WMI)",
+  "USB Root Hubs · Bluetooth · Wi-Fi · LAN": "USB 루트 허브 · 블루투스 · Wi-Fi · 유선랜",
+  "Admin required to inspect": "상태 조회에 관리자 권한 필요 (적용 시 일괄 반영)",
+  "{done}/{total} disabled": "{done}/{total}개 절전 해제됨",
+  "NIC Advanced Power Properties": "어댑터 고급 절전 속성",
+  "Intel Wi-Fi (SMPS / U-APSD) · Realtek LAN (Green Ethernet / Power Saving / EEE)": "Intel Wi-Fi (SMPS / U-APSD) · Realtek 유선랜 (Green Ethernet / 절전 / EEE)",
+  "No matching Intel/Realtek power-saving properties detected": "대상 Intel/Realtek 절전 속성이 감지되지 않았습니다",
+  "Stabilization applied": "네트워크·블루투스 안정화 적용 완료",
+  "Stabilization Error: ": "안정화 오류: ",
+  "Fast Startup updated": "빠른 시작 설정 변경 완료",
+
+  // Microsoft Update Catalog WHQL Drivers
+  "Microsoft Update Catalog (Official WHQL .cab)": "Microsoft Update Catalog (공식 WHQL .cab)",
+  "Queries official WHQL-signed drivers directly by PnP Hardware ID for Wi-Fi, Bluetooth, and Ethernet — newer than ASUS support pages. Downloads on-demand, verifies Authenticode signature, and installs via pnputil (1 UAC).": "ASUS 지원 페이지보다 최신인 Wi-Fi·블루투스·유선랜 공식 WHQL 서명 드라이버를 하드웨어 ID로 직접 조회합니다. 온디맨드 다운로드 후 디지털 서명을 검증하고 pnputil로 설치(UAC 1회)합니다.",
+  "Scan Catalog": "카탈로그 조회",
+  "Scanning Catalog...": "카탈로그 조회 중...",
+  "No physical Wi-Fi, Ethernet, or Bluetooth adapters detected.": "감지된 물리 Wi-Fi, 유선랜, 블루투스 어댑터가 없습니다.",
+  "Catalog WHQL": "카탈로그 WHQL",
+  "Not Found": "미등록",
+  "Verify & Install": "서명 검증 후 설치",
+  "Reinstall WHQL": "WHQL 재설치",
+  "Installing...": "설치 중...",
+  "Auto re-disables Realtek LAN Green Ethernet & Power Saving after install": "설치 후 초기화되는 Realtek 유선랜 Green Ethernet·절전 모드를 자동 재해제합니다",
+  "WHQL Verified": "WHQL 서명 검증됨",
+  "Realtek power-saving re-disabled": "Realtek 절전 자동 재해제됨",
+  "Catalog Install Error: ": "카탈로그 설치 오류: ",
+  "ASUS Official Drivers & BIOS": "ASUS 공식 드라이버 & BIOS",
+
 };
 
 export type TFunc = (key: string, vars?: Record<string, string | number>) => string;
