@@ -11,6 +11,9 @@ import { FansPowerTab } from "./components/FansPowerTab";
 import { AuraTab } from "./components/AuraTab";
 import { KeystoneTab } from "./components/KeystoneTab";
 import { DriversTab } from "./components/DriversTab";
+import { PowerOptionsTab } from "./components/PowerOptionsTab";
+import { RazerMouseTab } from "./components/RazerMouseTab";
+import { KeyboardTab } from "./components/KeyboardTab";
 import { SettingsTab } from "./components/SettingsTab";
 
 export default function App() {
@@ -123,7 +126,7 @@ export default function App() {
             </h1>
             <div className="text-[11px] text-slate-400 font-mono">
               {hardware
-                ? [hardware.model, hardware.cpu, hardware.gpu ? hardware.gpu + (hardware.gpu_vram_gb ? `${hardware.gpu_vram_gb}GB` : "") : null]
+                ? [hardware.model, hardware.cpu, hardware.gpu ? hardware.gpu + (hardware.gpu_vram_gb ? ` · ${hardware.gpu_vram_gb}GB` : "") : null]
                     .filter(Boolean)
                     .join(" · ")
                 : t("Detecting hardware...")}
@@ -285,6 +288,9 @@ export default function App() {
             />
           )}
 
+          {tab === "power" && <PowerOptionsTab hardware={hardware} onHud={showHud} />}
+          {tab === "razer" && <RazerMouseTab onHud={showHud} />}
+          {tab === "keyboard" && <KeyboardTab onHud={showHud} />}
           {tab === "drivers" && <DriversTab hardware={hardware} onHud={showHud} />}
 
           {tab === "settings" && (

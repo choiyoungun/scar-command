@@ -138,6 +138,8 @@ pub struct AppConfig {
     pub keystone: KeystoneConfig,
     pub start_with_windows: bool,
     pub minimize_to_tray: bool,
+    #[serde(default)]
+    pub keyboard: crate::modules::keyboard_ctl::KeyboardCtlConfig,
 }
 
 impl Default for AppConfig {
@@ -156,6 +158,7 @@ impl Default for AppConfig {
             keystone: KeystoneConfig::default(),
             start_with_windows: false,
             minimize_to_tray: true,
+            keyboard: crate::modules::keyboard_ctl::KeyboardCtlConfig::default(),
         }
     }
 }

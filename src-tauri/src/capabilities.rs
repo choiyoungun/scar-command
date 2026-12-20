@@ -14,6 +14,7 @@ pub struct Capabilities {
     pub nfc_keystone: bool,
     pub nvidia_gpu: bool,
     pub asus_drivers: bool,
+    pub razer_mouse: bool,
     /// Normalized model identifier queried against ASUS Support API
     pub support_model: String,
 }
@@ -60,6 +61,7 @@ pub fn resolve_capabilities(
     rgb_aura: bool,
     nfc_keystone: bool,
     nvidia_gpu: bool,
+    razer_mouse: bool,
     short_model: &str,
     board_product: &str,
 ) -> Capabilities {
@@ -88,6 +90,7 @@ pub fn resolve_capabilities(
         nfc_keystone: is_laptop && nfc_keystone,
         nvidia_gpu,
         asus_drivers: is_asus && !support_model.is_empty(),
+        razer_mouse,
         support_model,
     }
 }
@@ -104,7 +107,7 @@ mod tests {
             true,
             true,
             true,
-            true,
+            true, false,
             "G733CX-LL014",
             "G733CX",
         );
@@ -129,7 +132,7 @@ mod tests {
             true,
             true,
             false,
-            true,
+            true, false,
             "G713RS_G713RS",
             "G713RS",
         );
@@ -148,7 +151,7 @@ mod tests {
             false,
             false,
             false,
-            true,
+            true, false,
             "System Product Name",
             "ROG STRIX B650E-F GAMING WIFI",
         );
@@ -172,7 +175,7 @@ mod tests {
             false,
             false,
             false,
-            true,
+            true, false,
             "MS-7E12",
             "MAG X670E TOMAHAWK WIFI",
         );

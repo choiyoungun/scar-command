@@ -46,6 +46,30 @@ export interface KeystoneConfig {
   remove_actions: KeystoneRemoveActions;
 }
 
+export interface KeyRemap {
+  id: string;
+  from_key: string;
+  to_key: string;
+  enabled: boolean;
+}
+
+export interface KeyboardMacro {
+  id: string;
+  name: string;
+  trigger_key: string;
+  require_ctrl: boolean;
+  require_alt: boolean;
+  text: string;
+  enabled: boolean;
+}
+
+export interface KeyboardCtlConfig {
+  win_key_lock: boolean;
+  caps_lock_mode: "normal" | "disable" | "ctrl";
+  remaps: KeyRemap[];
+  macros: KeyboardMacro[];
+}
+
 export interface AppConfig {
   performance_mode: number;
   battery_limit: number;
@@ -60,6 +84,7 @@ export interface AppConfig {
   keystone: KeystoneConfig;
   start_with_windows: boolean;
   minimize_to_tray: boolean;
+  keyboard?: KeyboardCtlConfig;
 }
 
 export interface AcpiSnapshot {
@@ -126,6 +151,7 @@ export interface Capabilities {
   nfc_keystone: boolean;
   nvidia_gpu: boolean;
   asus_drivers: boolean;
+  razer_mouse: boolean;
   support_model: string;
 }
 
@@ -167,4 +193,54 @@ export interface AsusUpdateReport {
   fetched_at: string;
 }
 
-export type TabId = "dashboard" | "fans" | "aura" | "keystone" | "drivers" | "settings";
+export interface PowerPlan {
+  guid: string;
+  name: string;
+  active: boolean;
+}
+
+export interface PowerOptionsSnapshot {
+  available: boolean;
+  plans: PowerPlan[];
+  active_plan_guid: string;
+  cpu_boost_ac: number;
+  cpu_boost_dc: number;
+  screen_off_ac_min: number;
+  screen_off_dc_min: number;
+  sleep_ac_min: number;
+  sleep_dc_min: number;
+  lid_action_ac: number;
+  lid_action_dc: number;
+}
+
+export interface RazerMouseStatus {
+  connected: boolean;
+  device_name: string;
+  pid: number;
+  connection_type: "wired" | "wireless";
+  battery_pct: number | null;
+  charging: boolean | null;
+  dpi_x: number | null;
+  dpi_y: number | null;
+  polling_rate_hz: number | null;
+  logo_brightness: number | null;
+  rgb_supported: boolean;
+}
+
+export interface KeyboardDeviceInfo {
+  name: string;
+  connection_type: "bluetooth" | "usb";
+  instance_id: string;
+  battery_pct: number | null;
+}
+
+export type TabId =
+  | "dashboard"
+  | "fans"
+  | "power"
+  | "aura"
+  | "razer"
+  | "keyboard"
+  | "keystone"
+  | "drivers"
+  | "settings";

@@ -391,12 +391,21 @@ fn find_local_driver_version(
                 score = 95;
             }
         }
+        // NXP / NFC / Proximity (must run before generic Networking/LAN check)
+        else if ttl.contains("nfc") || ttl.contains("nxp") || ttl.contains("proximity") || cat.contains("nfc") {
+            if name.contains("nfc") || name.contains("nxp") || name.contains("proximity") || mfr.contains("nxp") || cls == "proximity" {
+                score = 90;
+                if ttl.contains("nxp") && (name.contains("nxp") || mfr.contains("nxp")) {
+                    score += 10;
+                }
+            }
+        }
         // Realtek LAN / Intel LAN
         else if (ttl.contains("lan") || ttl.contains("ethernet") || cat == "lan" || cat == "networking")
             && !ttl.contains("wi-fi")
             && !ttl.contains("wlan")
             && !ttl.contains("wireless")
-            && !ttl.contains("bluetooth")
+            && !ttl.contains("bluetooth") && !ttl.contains("nfc") && !ttl.contains("nxp")
         {
             if cls == "net" && (name.contains("gbe") || name.contains("ethernet") || name.contains("i225") || name.contains("i226") || name.contains("lan")) {
                 score = 70;
@@ -697,6 +706,24 @@ mod tests {
     fn html_stripping_produces_clean_summary() {
         let s = strip_html_summary("Description :<br/>Realtek LAN Driver<br/><b>Windows 11</b>", 100);
         assert_eq!(s, "Realtek LAN Driver Windows 11");
+    }
+
+    #[test]
+    fn nxp_nfc_does_not_match_realtek_lan() {
+        let local = vec![LocalPnpDriver {
+            device_name: Some("Realtek PCIe 2.5GbE Family Controller".into()),
+            driver_version: Some("1125.8.515.2022".into()),
+            manufacturer: Some("Realtek".into()),
+            device_class: Some("Net".into()),
+        }];
+        assert_eq!(find_local_driver_version("Networking", "NXP NFC Driver", &local), None);
+        let local_with_nfc = vec![local[0].clone(), LocalPnpDriver {
+            device_name: Some("NXP NearFieldProximity Provider".into()),
+            driver_version: Some("12.0.5.0".into()),
+            manufacturer: Some("NXP".into()),
+            device_class: Some("Proximity".into()),
+        }];
+        assert_eq!(find_local_driver_version("Networking", "NXP NFC Driver", &local_with_nfc), Some("12.0.5.0".into()));
     }
 
     #[test]

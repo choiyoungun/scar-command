@@ -11,27 +11,29 @@ interface Props {
 
 const modes: { id: AuraConfig["mode"]; label: string; desc: string }[] = [
   { id: "static", label: "Static", desc: "Solid single color" },
-  { id: "breathing", label: "Breathing", desc: "Dual-color breathing" },
-  { id: "color_cycle", label: "Color Cycle", desc: "Spectrum cycle" },
-  { id: "rainbow", label: "Rainbow", desc: "Neon wave" },
-  { id: "strobing", label: "Strobing", desc: "Pulse blink" },
-  { id: "off", label: "Off", desc: "Turn lighting off" },
+  { id: "breathing", label: "Breathing", desc: "Dual-color smooth pulse" },
+  { id: "color_cycle", label: "Color Cycle", desc: "Full spectrum fade" },
+  { id: "rainbow", label: "Rainbow Wave", desc: "Dynamic RGB wave" },
+  { id: "strobing", label: "Strobe", desc: "High-energy flash" },
+  { id: "off", label: "Off", desc: "Disable keyboard & lightbar" },
 ];
 
 const presets = [
-  { name: "Crimson", c1: "#FF1744", c2: "#00E5FF" },
-  { name: "Cyber Cyan", c1: "#00E5FF", c2: "#651FFF" },
-  { name: "Plasma Violet", c1: "#AA00FF", c2: "#FF1744" },
-  { name: "Toxic Neon", c1: "#00E676", c2: "#00E5FF" },
-  { name: "Stealth White", c1: "#FFFFFF", c2: "#475569" },
+  { name: "ROG Crimson", c1: "#FF1744", c2: "#00E5FF" },
+  { name: "Cyber Cyan", c1: "#00E5FF", c2: "#7C4DFF" },
+  { name: "Neon Violet", c1: "#A855F7", c2: "#FF1744" },
+  { name: "Toxic Lime", c1: "#22C55E", c2: "#00E5FF" },
+  { name: "Solar Gold", c1: "#F59E0B", c2: "#FF1744" },
+  { name: "Arctic White", c1: "#FFFFFF", c2: "#38BDF8" },
 ];
 
 const brightnessLabels = ["OFF", "33%", "66%", "100%"] as const;
+const speedOrder: AuraConfig["speed"][] = ["slow", "medium", "fast"];
 
 export function AuraTab({ aura, auraPresent, onApply }: Props) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<AuraConfig>(aura);
-  const debounceRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setDraft(aura);
@@ -39,77 +41,62 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
 
   useEffect(() => {
     return () => {
-      if (debounceRef.current !== null) {
-        window.clearTimeout(debounceRef.current);
-      }
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
 
   const applyImmediate = (next: AuraConfig) => {
-    if (debounceRef.current !== null) {
-      window.clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
     setDraft(next);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
     onApply(next);
   };
 
   const applyDebounced = (next: AuraConfig) => {
     setDraft(next);
-    if (debounceRef.current !== null) {
-      window.clearTimeout(debounceRef.current);
-    }
-    debounceRef.current = window.setTimeout(() => {
-      debounceRef.current = null;
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
       onApply(next);
-    }, 120);
+    }, 90);
   };
 
-  const previewClass =
-    draft.mode === "off" || draft.brightness === 0
-      ? "bg-slate-900"
-      : draft.mode === "rainbow" || draft.mode === "color_cycle"
-      ? "animate-aura-rainbow"
-      : draft.mode === "breathing"
-      ? "animate-aura-breath"
-      : draft.mode === "strobing"
-      ? "animate-aura-strobe"
-      : "";
-
-  const previewStyle =
-    draft.mode === "rainbow" || draft.mode === "color_cycle" || draft.mode === "off"
-      ? {}
-      : { background: `linear-gradient(90deg, ${draft.primary_color}, ${draft.secondary_color})` };
+  const speedIdx = Math.max(0, speedOrder.indexOf(draft.speed));
 
   return (
-    <div className="space-y-4">
-      {/* Live Lightbar Preview */}
-      <div className="cyber-card p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Palette className="w-4 h-4 text-[#FF1744]" />
-            <h2 className="text-sm font-black tracking-wider uppercase text-white">{t("RGB Lighting · Aura compatible (VID_0B05 & PID_19B6)")}</h2>
-          </div>
-          <span className={"text-xs font-mono font-bold " + (auraPresent ? "text-[#00E5FF]" : "text-amber-400")}>
-            {auraPresent ? t("HID INTERFACE READY") : t("HID NOT DETECTED")}
-          </span>
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-black tracking-wider uppercase text-white flex items-center gap-2">
+            <Palette className="w-5 h-5 text-[#FF1744]" />
+            {t("Aura RGB Engine")}
+          </h2>
+          <p className="text-xs text-slate-400">
+            {t("Direct USB HID keyboard & lightbar control (VID_0B05 · zero Armoury Crate overhead)")}
+          </p>
         </div>
-        <div className="h-5 w-full rounded-xs overflow-hidden border border-white/15 p-0.5 bg-black">
-          <div
-            className={"h-full w-full rounded-xs transition-all " + previewClass}
-            style={{ ...previewStyle, opacity: draft.mode === "off" ? 0.1 : Math.max(0.25, draft.brightness / 3) }}
-          />
-        </div>
+        <span
+          className={
+            "px-3 py-1 text-[11px] font-mono font-bold rounded-xs border " +
+            (auraPresent
+              ? "border-[#00E5FF]/40 bg-[#00E5FF]/10 text-[#00E5FF]"
+              : "border-amber-500/40 bg-amber-500/10 text-amber-400")
+          }
+        >
+          {auraPresent ? t("HID DEVICE CONNECTED") : t("HID DEVICE NOT FOUND")}
+        </span>
       </div>
 
       {/* Mode Grid */}
-      <div className="grid grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-3 gap-3">
         {modes.map((m) => (
           <button
             key={m.id}
             onClick={() => applyImmediate({ ...draft, mode: m.id })}
             className={
-              "cyber-card p-3 text-left cursor-pointer transition-all " +
+              "cyber-card p-3.5 text-left cursor-pointer transition-all " +
               (draft.mode === m.id ? "cyber-card-crimson bg-[#FF1744]/15" : "hover:border-white/25")
             }
           >
@@ -160,44 +147,55 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
         </div>
 
         <div className="cyber-card p-4 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold uppercase tracking-widest text-slate-400">{t("Brightness (0–3)")}</span>
-              <span className="font-mono font-bold text-[#00E5FF]">{t("Level {n}", { n: draft.brightness })}</span>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {[0, 1, 2, 3].map((lvl) => (
-                <button
-                  key={lvl}
-                  onClick={() => applyImmediate({ ...draft, brightness: lvl })}
-                  className={
-                    "py-1.5 text-xs font-bold rounded-xs border cursor-pointer " +
-                    (draft.brightness === lvl
-                      ? "bg-[#00E5FF]/20 border-[#00E5FF] text-white"
-                      : "bg-white/5 border-white/10 text-slate-400")
-                  }
-                >
-                  {brightnessLabels[lvl]}
-                </button>
-              ))}
+          <div className="space-y-4">
+            {/* Snapped Brightness Slider */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold uppercase tracking-widest text-slate-400">{t("Brightness (0–3)")}</span>
+                <span className="font-mono font-bold text-[#00E5FF]">
+                  {brightnessLabels[Math.max(0, Math.min(3, draft.brightness))]}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={3}
+                step={1}
+                value={draft.brightness}
+                onChange={(e) => applyImmediate({ ...draft, brightness: Number(e.target.value) })}
+                className="w-full accent-[#00E5FF] cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] font-mono text-slate-500">
+                {brightnessLabels.map((lbl, idx) => (
+                  <span key={lbl} className={draft.brightness === idx ? "text-[#00E5FF] font-bold" : ""}>
+                    {lbl}
+                  </span>
+                ))}
+              </div>
             </div>
 
-            <div className="text-xs font-bold uppercase tracking-widest text-slate-400 pt-1">{t("Effect Speed")}</div>
-            <div className="grid grid-cols-3 gap-2">
-              {(["slow", "medium", "fast"] as const).map((s) => (
-                <button
-                  key={s}
-                  onClick={() => applyImmediate({ ...draft, speed: s })}
-                  className={
-                    "py-1.5 text-xs font-bold uppercase rounded-xs border cursor-pointer " +
-                    (draft.speed === s
-                      ? "bg-[#FF1744]/20 border-[#FF1744] text-white"
-                      : "bg-white/5 border-white/10 text-slate-400")
-                  }
-                >
-                  {t(s)}
-                </button>
-              ))}
+            {/* Snapped Effect Speed Slider */}
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold uppercase tracking-widest text-slate-400">{t("Effect Speed")}</span>
+                <span className="font-mono font-bold uppercase text-[#FF1744]">{t(draft.speed)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={1}
+                value={speedIdx}
+                onChange={(e) => applyImmediate({ ...draft, speed: speedOrder[Number(e.target.value)] })}
+                className="w-full accent-[#FF1744] cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] font-mono uppercase text-slate-500">
+                {speedOrder.map((s, idx) => (
+                  <span key={s} className={speedIdx === idx ? "text-[#FF1744] font-bold" : ""}>
+                    {t(s)}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
 

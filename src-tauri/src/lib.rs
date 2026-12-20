@@ -1,3 +1,4 @@
+pub mod modules;
 pub mod acpi;
 pub mod capabilities;
 pub mod drivers;
@@ -91,6 +92,97 @@ fn set_autostart(state: State<'_, AppState>, enable: bool) -> Result<bool, Strin
     };
     config::save_config(&snapshot)?;
     Ok(actual)
+}
+
+#[tauri::command]
+fn get_power_options() -> modules::power_options::PowerOptionsSnapshot {
+    modules::power_options::get_power_options()
+}
+
+#[tauri::command]
+fn set_power_plan(guid: String) -> Result<modules::power_options::PowerOptionsSnapshot, String> {
+    modules::power_options::set_power_plan(&guid)
+}
+
+#[tauri::command]
+fn set_cpu_boost_mode(ac: Option<u32>, dc: Option<u32>) -> Result<modules::power_options::PowerOptionsSnapshot, String> {
+    modules::power_options::set_cpu_boost_mode(ac, dc)
+}
+
+#[tauri::command]
+fn set_power_timeouts(
+    screen_off_ac_min: Option<u32>,
+    screen_off_dc_min: Option<u32>,
+    sleep_ac_min: Option<u32>,
+    sleep_dc_min: Option<u32>,
+) -> Result<modules::power_options::PowerOptionsSnapshot, String> {
+    modules::power_options::set_power_timeouts(screen_off_ac_min, screen_off_dc_min, sleep_ac_min, sleep_dc_min)
+}
+
+#[tauri::command]
+fn set_lid_action(ac: Option<u32>, dc: Option<u32>) -> Result<modules::power_options::PowerOptionsSnapshot, String> {
+    modules::power_options::set_lid_action(ac, dc)
+}
+
+#[tauri::command]
+async fn get_razer_mouse_status() -> Result<modules::razer_mouse::RazerMouseStatus, String> {
+    tauri::async_runtime::spawn_blocking(modules::razer_mouse::get_razer_mouse_status)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_razer_dpi(dpi_x: u16, dpi_y: u16) -> Result<modules::razer_mouse::RazerMouseStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || modules::razer_mouse::set_razer_dpi(dpi_x, dpi_y))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_razer_polling_rate(hz: u16) -> Result<modules::razer_mouse::RazerMouseStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || modules::razer_mouse::set_razer_polling_rate(hz))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_razer_rgb(
+    mode: String,
+    r: u8,
+    g: u8,
+    b: u8,
+    brightness: u8,
+) -> Result<modules::razer_mouse::RazerMouseStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || modules::razer_mouse::set_razer_rgb(&mode, r, g, b, brightness))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_keyboard_devices() -> Result<Vec<modules::keyboard_ctl::KeyboardDeviceInfo>, String> {
+    tauri::async_runtime::spawn_blocking(modules::keyboard_ctl::detect_keyboards)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_keyboard_ctl_config(state: State<'_, AppState>) -> modules::keyboard_ctl::KeyboardCtlConfig {
+    state.config.lock().unwrap().keyboard.clone()
+}
+
+#[tauri::command]
+fn set_keyboard_ctl_config(
+    state: State<'_, AppState>,
+    cfg: modules::keyboard_ctl::KeyboardCtlConfig,
+) -> Result<modules::keyboard_ctl::KeyboardCtlConfig, String> {
+    modules::keyboard_ctl::apply_config(&cfg);
+    let snapshot = {
+        let mut app_cfg = state.config.lock().unwrap();
+        app_cfg.keyboard = cfg.clone();
+        app_cfg.clone()
+    };
+    config::save_config(&snapshot)?;
+    Ok(cfg)
 }
 
 #[tauri::command]
@@ -389,7 +481,7 @@ pub fn run() {
                     "silent" => { let _ = acpi::set_performance_mode(2); }
                     "balanced" => { let _ = acpi::set_performance_mode(0); }
                     "turbo" => { let _ = acpi::set_performance_mode(1); }
-                    "quit" => { app.exit(0); }
+                    "quit" => { modules::keyboard_ctl::shutdown_hook(); app.exit(0); }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -409,6 +501,7 @@ pub fn run() {
 
             // Start 0%-CPU blocking WinSCard Keystone II monitor
             keystone::start_monitor(app.handle().clone(), cfg_for_setup.clone(), ks_for_setup.clone());
+            modules::keyboard_ctl::apply_config(&cfg_for_setup.lock().unwrap().keyboard);
 
             // Start 2s background telemetry broadcaster
             let handle = app.handle().clone();
@@ -466,6 +559,18 @@ pub fn run() {
             create_shadow_vault,
             mount_shadow_vault,
             unmount_shadow_vault,
+            get_power_options,
+            set_power_plan,
+            set_cpu_boost_mode,
+            set_power_timeouts,
+            set_lid_action,
+            get_razer_mouse_status,
+            set_razer_dpi,
+            set_razer_polling_rate,
+            set_razer_rgb,
+            get_keyboard_devices,
+            get_keyboard_ctl_config,
+            set_keyboard_ctl_config,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SCAR COMMAND");

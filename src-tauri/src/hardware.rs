@@ -238,6 +238,7 @@ pub fn detect(sys: &System) -> HardwareInfo {
         aura_ok,
         nfc_ok,
         gpu.is_some(),
+        crate::modules::razer_mouse::is_available(),
         &short_model,
         &board_product,
     );

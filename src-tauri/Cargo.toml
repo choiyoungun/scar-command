@@ -1,6 +1,6 @@
 [package]
 name = "scar-command"
-version = "1.1.0"
+version = "1.2.0"
 description = "SCAR COMMAND — ASUS ROG Strix SCAR Control Center & Keystone II Suite"
 authors = ["SCAR COMMAND"]
 edition = "2021"
@@ -39,6 +39,8 @@ windows-sys = { version = "0.59", features = [
     "Win32_Graphics_Gdi",
     "Win32_System_Registry",
     "Win32_Networking_WinHttp",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Threading",
 ] }
 
 [profile.release]

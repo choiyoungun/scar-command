@@ -1,4 +1,4 @@
-import { Cpu, DownloadCloud, Fan, KeyRound, Laptop, Monitor, Palette, Settings } from "lucide-react";
+import { Cpu, DownloadCloud, Fan, Keyboard, KeyRound, Laptop, Monitor, Mouse, Palette, Settings, Zap } from "lucide-react";
 import { HardwareInfo, TabId } from "../types";
 import { Emblem } from "./Emblem";
 import { useI18n } from "../i18n";
@@ -19,22 +19,26 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
 
   const showFans = acpiOk && (caps ? caps.fan_power : true);
   const showAura = auraOk && (caps ? caps.rgb_aura : true);
+  const showRazer = Boolean(caps?.razer_mouse);
   const showNfc = nfcOk && (caps ? caps.nfc_keystone : true);
   const showDrivers = caps ? caps.asus_drivers : true;
 
   const items: { id: TabId; label: string; sub: string; icon: typeof Cpu; show: boolean }[] = [
     { id: "dashboard", label: "Dashboard", sub: isDesktop ? "System & GPU" : "Perf & GPU", icon: Cpu, show: true },
     { id: "fans", label: "Fan & Power", sub: "Curves · PL1/PL2", icon: Fan, show: showFans },
+    { id: "power", label: "Power Options", sub: "Plans · CPU Boost", icon: Zap, show: true },
     { id: "aura", label: "RGB Lighting", sub: "Direct HID", icon: Palette, show: showAura },
+    { id: "razer", label: "Razer Mouse", sub: "DPI · Battery · RGB", icon: Mouse, show: showRazer },
+    { id: "keyboard", label: "Keyboard", sub: "BT · Remap · Macros", icon: Keyboard, show: true },
     { id: "keystone", label: "NFC Key", sub: "Keystone II · Vault", icon: KeyRound, show: showNfc },
     { id: "drivers", label: "Drivers & BIOS", sub: "ASUS Official API", icon: DownloadCloud, show: showDrivers },
     { id: "settings", label: "Settings", sub: "Modules · Startup", icon: Settings, show: true },
   ];
 
-  const hasAnyLink = showFans || showAura || showNfc || showDrivers;
+  const hasAnyLink = showFans || showAura || showRazer || showNfc || showDrivers;
 
   return (
-    <aside className="w-60 shrink-0 border-r border-white/10 bg-[#090B11]/95 flex flex-col justify-between p-4 select-none">
+    <aside className="w-60 shrink-0 border-r border-white/10 bg-[#090B11]/95 flex flex-col justify-between p-4 select-none overflow-y-auto">
       <div>
         <div className="flex items-center gap-3 px-2 py-3 mb-4 border-b border-white/10">
           <div className="w-10 h-10 rounded-sm bg-gradient-to-br from-[#FF1744] to-[#880E4F] flex items-center justify-center shadow-[0_0_20px_rgba(255,23,68,0.45)] shrink-0">
@@ -54,7 +58,7 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
           </div>
         </div>
 
-        <nav className="space-y-1.5">
+        <nav className="space-y-1">
           {items
             .filter((i) => i.show)
             .map((item) => {
@@ -65,7 +69,7 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
                   key={item.id}
                   onClick={() => onSelect(item.id)}
                   className={
-                    "w-full flex items-center gap-3 px-3 py-2.5 rounded-sm text-left transition-all cursor-pointer " +
+                    "w-full flex items-center gap-3 px-3 py-2 rounded-sm text-left transition-all cursor-pointer " +
                     (isActive
                       ? "bg-[#FF1744]/15 text-white border-l-2 border-[#FF1744] shadow-[inset_0_0_20px_rgba(255,23,68,0.12)]"
                       : "text-slate-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent")
@@ -83,7 +87,7 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
       </div>
 
       {hasAnyLink && (
-        <div className="cyber-card p-3 space-y-2">
+        <div className="cyber-card p-3 space-y-1.5 mt-3">
           <div className="text-[10px] font-bold tracking-[0.16em] uppercase text-slate-500">{t("Hardware Links")}</div>
           {showFans && (
             <div className="flex items-center justify-between text-xs">
@@ -95,6 +99,12 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-400">RGB HID</span>
               <span className="font-mono font-bold text-[#00E5FF]">VID_0B05</span>
+            </div>
+          )}
+          {showRazer && (
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-400">RAZER HID</span>
+              <span className="font-mono font-bold text-[#22C55E]">VID_1532</span>
             </div>
           )}
           {showNfc && (
