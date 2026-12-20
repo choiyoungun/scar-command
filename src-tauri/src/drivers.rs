@@ -332,6 +332,113 @@ fn winhttp_get_https(_host: &str, _path: &str) -> Result<String, String> {
     Err("ASUS Driver API requires Windows".into())
 }
 
+#[derive(Default)]
+struct DriverStoreEntry {
+    original_inf: String,
+    published_name: String,
+    provider: String,
+    class_name: String,
+    version: String,
+}
+
+#[cfg(windows)]
+fn read_driver_store() -> Vec<DriverStoreEntry> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    match std::process::Command::new("pnputil.exe")
+        .arg("/enum-drivers")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        Ok(out) if out.status.success() => {
+            parse_driver_store_output(&String::from_utf8_lossy(&out.stdout))
+        }
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(not(windows))]
+fn read_driver_store() -> Vec<DriverStoreEntry> {
+    Vec::new()
+}
+
+fn is_store_version(token: &str) -> bool {
+    token.contains('.') && token.split('.').all(|part| {
+        part.bytes().all(|b| b.is_ascii_digit()) && part.parse::<u64>().is_ok()
+    })
+}
+
+fn parse_driver_store_output(text: &str) -> Vec<DriverStoreEntry> {
+    let mut entries = Vec::new();
+    let mut entry = DriverStoreEntry::default();
+    let mut field = 0;
+    for line in text.lines().chain(std::iter::once("")) {
+        if line.trim().is_empty() {
+            if entry.original_inf.ends_with(".inf") && !entry.version.is_empty() {
+                entries.push(entry);
+            }
+            entry = DriverStoreEntry::default();
+            field = 0;
+            continue;
+        }
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        field += 1;
+        // Legacy code pages can damage labels, but preserve ASCII INF names and versions.
+        let label = key.trim().to_ascii_lowercase();
+        let kind = match label.as_str() {
+            "published name" | "게시된 이름" => 1,
+            "original name" | "원본 이름" => 2,
+            "provider name" | "공급자 이름" => 3,
+            "class name" | "클래스 이름" => 4,
+            "driver version" | "드라이버 버전" => 5,
+            _ if !label.is_ascii() => field.min(5),
+            _ => continue,
+        };
+        match kind {
+            1 => entry.published_name = value.into(),
+            2 => {
+                entry.original_inf = value
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+            }
+            3 => entry.provider = value.into(),
+            4 => entry.class_name = value.into(),
+            _ if entry.version.is_empty() => {
+                if let Some(v) = value.split_whitespace().rev().find(|v| is_store_version(v)) {
+                    entry.version = v.into();
+                }
+            }
+            _ => {}
+        }
+    }
+    entries
+}
+
+fn find_driver_store_version(
+    _category: &str,
+    title: &str,
+    store: &[DriverStoreEntry],
+) -> Option<String> {
+    let title = title.to_ascii_lowercase();
+    let numberpad = title.contains("numberpad") || title.contains("number pad");
+    let dolby = title.contains("dolby") && !title.contains("dolby access");
+    store.iter()
+        .filter(|entry| {
+            let inf = &entry.original_inf;
+            (numberpad && inf.contains("numpad"))
+                || (dolby && (inf.contains("dax3") || inf.contains("dolby")))
+        })
+        .map(|entry| &entry.version)
+        .filter(|v| is_store_version(v))
+        .max_by(|a, b| compare_versions(a, b).unwrap_or(Ordering::Equal))
+        .cloned()
+}
+
 #[cfg(windows)]
 fn read_local_pnp_drivers() -> Vec<LocalPnpDriver> {
     use std::os::windows::process::CommandExt;
@@ -713,6 +820,7 @@ pub fn fetch_asus_updates(
     }
 
     let local_drivers = read_local_pnp_drivers();
+    let driver_store = read_driver_store();
     let local_appx = read_local_appx_packages();
     let mut driver_items = Vec::new();
     let mut seen_titles = HashSet::new();
@@ -746,6 +854,16 @@ pub fn fetch_asus_updates(
 
                 let local_ver = find_local_driver_version(&cat.name, &title, &local_drivers)
                     .or_else(|| find_local_appx_version(&title, &local_appx));
+                let store_ver = find_driver_store_version(&cat.name, &title, &driver_store);
+                let local_ver = match (local_ver, store_ver) {
+                    (None, store) => store,
+                    (Some(local), Some(store))
+                        if compare_versions(&store, &local) == Some(Ordering::Greater) =>
+                    {
+                        Some(store)
+                    }
+                    (local, _) => local,
+                };
                 let status = compute_driver_status(local_ver.as_deref(), &ver);
 
                 driver_items.push(DriverUpdateItem {
@@ -1668,9 +1786,522 @@ exit $(if ($ok) {{ 0 }} else {{ 1 }})
     }
 }
 
+// ============================================================================
+// Microsoft Update Catalog — One-click batch install (single UAC)
+// ============================================================================
+
+/// One target of a batch catalog install. Mirrors the single-install inputs
+/// (`update_id`, `is_realtek_lan`) plus optional metadata used for display and
+/// Realtek LAN detection.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CatalogBatchInstallItem {
+    pub update_id: String,
+    #[serde(default)]
+    pub hardware_id: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub is_realtek_lan: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogBatchItemResult {
+    pub update_id: String,
+    pub title: String,
+    pub ok: bool,
+    pub reboot_required: bool,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogBatchInstallResult {
+    pub total: usize,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub reboot_required: bool,
+    pub realtek_power_reapplied: bool,
+    pub results: Vec<CatalogBatchItemResult>,
+}
+
+/// Upper bound on items accepted in one batch (defensive; a PC has a handful of Net/BT adapters).
+const MAX_BATCH_ITEMS: usize = 20;
+
+/// Decide whether a batch item is a Realtek wired LAN adapter (whose install resets
+/// Green Ethernet / Power Saving / EEE). The explicit scan flag wins; otherwise detect
+/// `VEN_10EC` together with an Ethernet/LAN hint, excluding Wi-Fi / Bluetooth.
+pub fn detect_batch_realtek_lan(item: &CatalogBatchInstallItem) -> bool {
+    if let Some(flag) = item.is_realtek_lan {
+        return flag;
+    }
+    let hwid = item.hardware_id.as_deref().unwrap_or("").to_ascii_uppercase();
+    let cat = item.category.as_deref().unwrap_or("").to_ascii_lowercase();
+    let title = item.title.as_deref().unwrap_or("").to_ascii_lowercase();
+    let wireless = |s: &str| {
+        s.contains("wi-fi")
+            || s.contains("wifi")
+            || s.contains("wireless")
+            || s.contains("802.11")
+            || s.contains("bluetooth")
+            || s.contains("wlan")
+    };
+    if wireless(&cat) || wireless(&title) {
+        return false;
+    }
+    let lan_hint = |s: &str| s.contains("ethernet") || s.contains("lan") || s.contains("gbe");
+    let realtek = hwid.contains("VEN_10EC") || title.contains("realtek");
+    if !realtek {
+        return false;
+    }
+    if !cat.is_empty() {
+        // Category comes from the scan ("Wi-Fi" | "Ethernet" | "Bluetooth"): only Ethernet qualifies.
+        return cat == "ethernet" || lan_hint(&cat);
+    }
+    lan_hint(&title) || hwid.contains("VEN_10EC")
+}
+
+fn batch_item_title(item: &CatalogBatchInstallItem) -> String {
+    item.title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| item.update_id.clone())
+}
+
+/// Validate batch inputs without touching the network or UAC.
+/// Returns `Ok(is_realtek_lan)` or `Err(reason)` per item; duplicate update IDs are rejected.
+pub fn validate_batch_items(
+    items: &[CatalogBatchInstallItem],
+) -> Vec<Result<bool, String>> {
+    let mut seen: HashSet<String> = HashSet::new();
+    items
+        .iter()
+        .enumerate()
+        .map(|(idx, it)| {
+            let uid = it.update_id.trim().to_ascii_lowercase();
+            if idx >= MAX_BATCH_ITEMS {
+                return Err(format!("Too many items in one batch (max {})", MAX_BATCH_ITEMS));
+            }
+            if !is_valid_uuid(&uid) {
+                return Err("Invalid Microsoft Update Catalog UUID".to_string());
+            }
+            if !seen.insert(uid) {
+                return Err("Duplicate update in batch".to_string());
+            }
+            Ok(detect_batch_realtek_lan(it))
+        })
+        .collect()
+}
+
+fn summarize_batch(
+    results: Vec<CatalogBatchItemResult>,
+    realtek_power_reapplied: bool,
+) -> CatalogBatchInstallResult {
+    let total = results.len();
+    let succeeded = results.iter().filter(|r| r.ok).count();
+    let reboot_required = results.iter().any(|r| r.ok && r.reboot_required);
+    CatalogBatchInstallResult {
+        total,
+        succeeded,
+        failed: total - succeeded,
+        reboot_required,
+        realtek_power_reapplied,
+        results,
+    }
+}
+
+/// Removes the batch work directory on drop (normal and error paths alike).
+struct TempDirGuard(std::path::PathBuf);
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct BatchExecItem {
+    #[serde(default)]
+    index: usize,
+    #[serde(default)]
+    ok: bool,
+    #[serde(default)]
+    pnputil_exit: i32,
+    #[serde(default)]
+    message: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct BatchExecPayload {
+    #[serde(default)]
+    items: Vec<BatchExecItem>,
+    #[serde(default)]
+    realtek_reapplied: bool,
+}
+
+/// Parse the elevated script's JSON report; tolerates a UTF-8 BOM and a single
+/// object instead of an array (Windows PowerShell 5.1 ConvertTo-Json quirks).
+fn parse_batch_exec_payload(raw: &str) -> Option<BatchExecPayload> {
+    let txt = raw.trim_start_matches('\u{feff}').trim();
+    if txt.is_empty() {
+        return None;
+    }
+    let mut v: serde_json::Value = serde_json::from_str(txt).ok()?;
+    if let Some(items) = v.get_mut("items") {
+        if items.is_object() {
+            let single = items.take();
+            *items = serde_json::Value::Array(vec![single]);
+        } else if items.is_null() {
+            *items = serde_json::Value::Array(Vec::new());
+        }
+    }
+    serde_json::from_value(v).ok()
+}
+
+/// Build the single elevated PowerShell script that installs every verified .cab in order
+/// and, if a Realtek LAN driver was installed, re-disables its power-saving properties.
+fn build_batch_install_script(
+    entries: &[(usize, String, String, bool)],
+    result_path_ps: &str,
+    realtek_snippet: &str,
+) -> String {
+    let mut s = String::new();
+    s.push_str(
+        "$ErrorActionPreference = 'Continue'\n$results = New-Object System.Collections.ArrayList\n$anyRtkOk = $false\n",
+    );
+    for (idx, cab, ext, is_rtk) in entries {
+        s.push_str(&format!(
+            r#"
+# ---- item {idx} ----
+try {{
+  $cab = '{cab}'
+  $ext = '{ext}'
+  New-Item -ItemType Directory -Force -Path $ext | Out-Null
+  $infs = Get-ChildItem -Path $ext -Filter '*.inf' -Recurse -ErrorAction SilentlyContinue
+  if (-not $infs -or $infs.Count -eq 0) {{
+    & expand.exe -F:* $cab $ext | Out-Null
+    $infs = Get-ChildItem -Path $ext -Filter '*.inf' -Recurse -ErrorAction SilentlyContinue
+  }}
+  if (-not $infs -or $infs.Count -eq 0) {{
+    [void]$results.Add([PSCustomObject]@{{ index={idx}; ok=$false; pnputil_exit=-2; message='No .inf driver file found inside .cab' }})
+  }} else {{
+    $pnpOut = & pnputil.exe /add-driver "$ext\*.inf" /install /subdirs 2>&1
+    $pnpCode = $LASTEXITCODE
+    $ok = ($pnpCode -eq 0 -or $pnpCode -eq 3010 -or $pnpCode -eq 259)
+    $msg = if ($pnpCode -eq 3010) {{ 'Driver installed (reboot recommended).' }} elseif ($pnpCode -eq 259) {{ 'Driver package added; device already up to date.' }} elseif ($pnpCode -eq 0) {{ 'Driver installed successfully.' }} else {{ "pnputil exited with code $pnpCode" }}
+    [void]$results.Add([PSCustomObject]@{{ index={idx}; ok=$ok; pnputil_exit=$pnpCode; message=$msg }})
+    if ($ok -and {rtk}) {{ $anyRtkOk = $true }}
+  }}
+}} catch {{
+  [void]$results.Add([PSCustomObject]@{{ index={idx}; ok=$false; pnputil_exit=-3; message=[string]$_.Exception.Message }})
+}}
+"#,
+            idx = idx,
+            cab = cab,
+            ext = ext,
+            rtk = if *is_rtk { "$true" } else { "$false" },
+        ));
+    }
+    s.push_str(&format!(
+        r#"
+$rtkReapplied = $false
+if ($anyRtkOk) {{
+  Start-Sleep -Seconds 2
+{snippet}
+  $rtkReapplied = $true
+}}
+$parts = @()
+foreach ($r in $results) {{ $parts += ($r | ConvertTo-Json -Compress) }}
+$rtkJson = if ($rtkReapplied) {{ 'true' }} else {{ 'false' }}
+$json = '{{"items":[' + ($parts -join ',') + '],"realtek_reapplied":' + $rtkJson + '}}'
+[System.IO.File]::WriteAllText('{res}', $json, (New-Object System.Text.UTF8Encoding($false)))
+exit 0
+"#,
+        snippet = realtek_snippet,
+        res = result_path_ps,
+    ));
+    s
+}
+
+/// Download + verify every requested catalog .cab without elevation, then install all
+/// verified packages inside ONE hidden UAC elevation. Items that fail download or
+/// signature verification are reported individually and excluded from the elevated batch;
+/// if nothing is verified, returns without any UAC prompt.
+pub fn install_all_catalog_drivers(
+    items: Vec<CatalogBatchInstallItem>,
+) -> Result<CatalogBatchInstallResult, String> {
+    if items.is_empty() {
+        return Ok(summarize_batch(Vec::new(), false));
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = items;
+        return Err("Windows only".into());
+    }
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::Command;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+        let checks = validate_batch_items(&items);
+        let mut results: Vec<CatalogBatchItemResult> = items
+            .iter()
+            .map(|it| CatalogBatchItemResult {
+                update_id: it.update_id.trim().to_string(),
+                title: batch_item_title(it),
+                ok: false,
+                reboot_required: false,
+                message: String::new(),
+            })
+            .collect();
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let work_dir = std::env::temp_dir().join(format!(
+            "scar_catalog_batch_{}_{}",
+            std::process::id(),
+            stamp
+        ));
+        std::fs::create_dir_all(&work_dir)
+            .map_err(|e| format!("Failed to create temp directory: {}", e))?;
+        let _guard = TempDirGuard(work_dir.clone());
+
+        // Phase 1: unprivileged resolve + download + Authenticode/WHQL verification
+        // entries: (item index, cab path, extract dir, is_realtek_lan)
+        let mut entries: Vec<(usize, String, String, bool)> = Vec::new();
+        for (idx, item) in items.iter().enumerate() {
+            let is_rtk = match &checks[idx] {
+                Ok(v) => *v,
+                Err(reason) => {
+                    results[idx].message = reason.clone();
+                    continue;
+                }
+            };
+            let uid = item.update_id.trim().to_ascii_lowercase();
+            let item_dir = work_dir.join(format!("item_{}", idx));
+            let extract_dir = item_dir.join("extracted");
+            if let Err(e) = std::fs::create_dir_all(&extract_dir) {
+                results[idx].message = format!("Failed to create temp directory: {}", e);
+                continue;
+            }
+            let cab_path = item_dir.join("driver.cab");
+
+            let cab_url = match resolve_catalog_cab_url(&uid) {
+                Ok(u) => u,
+                Err(e) => {
+                    results[idx].message = e;
+                    continue;
+                }
+            };
+            match winhttp_download_https_file(&cab_url, &cab_path) {
+                Ok(bytes) if bytes >= 1024 => {}
+                Ok(_) => {
+                    results[idx].message =
+                        "Downloaded .cab file is unexpectedly small or empty".into();
+                    continue;
+                }
+                Err(e) => {
+                    results[idx].message = e;
+                    continue;
+                }
+            }
+
+            let cab_ps = cab_path.to_string_lossy().replace('\'', "''");
+            let ext_ps = extract_dir.to_string_lossy().replace('\'', "''");
+            let verify_ps = format!(
+                r#"
+$ErrorActionPreference = 'Stop'
+$cab = '{cab_ps}'
+$ext = '{ext_ps}'
+$sig = Get-AuthenticodeSignature -FilePath $cab
+if ($sig.Status -eq 'Valid') {{
+  [PSCustomObject]@{{ valid=$true; subject=[string]$sig.SignerCertificate.Subject; reason='CAB Authenticode Valid' }} | ConvertTo-Json -Compress
+  exit 0
+}}
+& expand.exe -F:* $cab $ext | Out-Null
+$cats = Get-ChildItem -Path $ext -Filter '*.cat' -Recurse -ErrorAction SilentlyContinue
+if (-not $cats -or $cats.Count -eq 0) {{
+  [PSCustomObject]@{{ valid=$false; subject=''; reason='CAB not signed and no .cat catalog found' }} | ConvertTo-Json -Compress
+  exit 0
+}}
+$allOk = $true; $subj = ''
+foreach ($c in $cats) {{
+  $cs = Get-AuthenticodeSignature -FilePath $c.FullName
+  if ($cs.Status -ne 'Valid') {{ $allOk = $false }}
+  elseif (-not $subj) {{ $subj = [string]$cs.SignerCertificate.Subject }}
+}}
+[PSCustomObject]@{{ valid=$allOk; subject=$subj; reason=(if($allOk){{'CAT WHQL Valid'}}else{{'CAT signature invalid'}}) }} | ConvertTo-Json -Compress
+"#
+            );
+            let v_out = Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    &verify_ps,
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+            let sig_info: SigVerifyPayload = match v_out {
+                Ok(o) => {
+                    let txt = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                    serde_json::from_str(&txt).unwrap_or(SigVerifyPayload {
+                        valid: false,
+                        subject: String::new(),
+                        reason: "Failed to parse signature check output".into(),
+                    })
+                }
+                Err(e) => SigVerifyPayload {
+                    valid: false,
+                    subject: String::new(),
+                    reason: format!("Signature verification failed to run: {}", e),
+                },
+            };
+            if !sig_info.valid {
+                results[idx].message =
+                    format!("Driver signature verification failed: {}", sig_info.reason);
+                // Drop the unverified package right away.
+                let _ = std::fs::remove_dir_all(&item_dir);
+                continue;
+            }
+            entries.push((idx, cab_ps, ext_ps, is_rtk));
+        }
+
+        // Nothing verified: no UAC prompt.
+        if entries.is_empty() {
+            return Ok(summarize_batch(results, false));
+        }
+
+        // Phase 2: ONE hidden UAC elevation for all verified packages
+        let script_path = work_dir.join("install_all_drivers.ps1");
+        let result_path = work_dir.join("result.json");
+        let res_ps = result_path.to_string_lossy().replace('\'', "''");
+        let needs_rtk = entries.iter().any(|e| e.3);
+        let snippet = if needs_rtk {
+            crate::modules::net_stabilize::realtek_post_install_ps_snippet()
+        } else {
+            ""
+        };
+        let script = build_batch_install_script(&entries, &res_ps, snippet);
+        // UTF-8 BOM so Windows PowerShell 5.1 reads the script as UTF-8.
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice(script.as_bytes());
+        std::fs::write(&script_path, &bytes)
+            .map_err(|e| format!("Failed to write install script: {}", e))?;
+
+        let exec_res = crate::modules::net_stabilize::run_ps_script_elevated(&script_path);
+        let res_json = std::fs::read_to_string(&result_path).unwrap_or_default();
+        // `_guard` removes work_dir (all .cab files, extracted dirs, script, result) on return.
+
+        if let Err(e) = exec_res {
+            for (idx, _, _, _) in &entries {
+                results[*idx].message = e.clone();
+            }
+            return Ok(summarize_batch(results, false));
+        }
+
+        let payload = parse_batch_exec_payload(&res_json);
+        let Some(payload) = payload else {
+            for (idx, _, _, _) in &entries {
+                results[*idx].message =
+                    "Driver install did not produce a status report.".into();
+            }
+            return Ok(summarize_batch(results, false));
+        };
+
+        for (idx, _, _, _) in &entries {
+            match payload.items.iter().find(|r| r.index == *idx) {
+                Some(r) => {
+                    results[*idx].ok = r.ok;
+                    results[*idx].reboot_required = r.ok && r.pnputil_exit == 3010;
+                    results[*idx].message = if r.message.is_empty() {
+                        if r.ok {
+                            "Driver installed successfully.".into()
+                        } else {
+                            format!("pnputil exited with code {}", r.pnputil_exit)
+                        }
+                    } else {
+                        r.message.clone()
+                    };
+                }
+                None => {
+                    results[*idx].message = "No install result reported for this item.".into();
+                }
+            }
+        }
+
+        Ok(summarize_batch(results, payload.realtek_reapplied))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const STORE: &str = "Microsoft PnP Utility
+
+Published Name: oem12.inf
+Original Name: ASUSNumPadFilter.inf
+Provider Name: ASUS
+Class Name: HIDClass
+Driver Version:     01/09/2026 17.0.0.27
+
+게시된 이름: oem13.inf
+원본 이름: dax3_swc_aposvc.inf
+공급자 이름: Dolby
+클래스 이름: SoftwareComponent
+드라이버 버전: 2026년 1월 9일 3.30805.851.0
+
+Published Name: oem14.inf
+Original Name: dax3_swc_hsa.inf
+Driver Version: 3.9999.0.0";
+
+    #[test]
+    fn parses_driver_store_locales() {
+        for date in ["2026년 1월 9일", "2026-01-09", "2026.01.09."] {
+            let entries = parse_driver_store_output(&STORE.replace("2026년 1월 9일", date));
+            assert_eq!(entries.len(), 3);
+            assert_eq!(entries[0].original_inf, "asusnumpadfilter.inf");
+            assert_eq!(entries[0].version, "17.0.0.27");
+            assert_eq!(entries[1].published_name, "oem13.inf");
+            assert_eq!(entries[1].original_inf, "dax3_swc_aposvc.inf");
+            assert_eq!(entries[1].provider, "Dolby");
+            assert_eq!(entries[1].class_name, "SoftwareComponent");
+            assert_eq!(entries[1].version, "3.30805.851.0");
+            assert_eq!(entries[2].version, "3.9999.0.0");
+        }
+    }
+
+    #[test]
+    fn parses_lossy_driver_store_labels() {
+        let text = String::from_utf8_lossy(
+            b"\xff: oem1.inf\r\n\xff: asusnumpadfilter.inf\r\n\xff: ASUS\r\n\xff: HIDClass\r\n\xff: {guid}\r\n\xff: 01/09/2026 17.0.0.27\r\n",
+        );
+        let entries = parse_driver_store_output(&text);
+        assert_eq!(entries[0].original_inf, "asusnumpadfilter.inf");
+        assert_eq!(entries[0].version, "17.0.0.27");
+    }
+
+    #[test]
+    fn matches_driver_store_titles() {
+        let entries = parse_driver_store_output(STORE);
+        let lookup = |title| find_driver_store_version("Audio", title, &entries);
+        for title in ["ASUS NumberPad Driver", "Number Pad"] {
+            assert_eq!(lookup(title).as_deref(), Some("17.0.0.27"));
+        }
+        assert_eq!(lookup("Dolby Atmos driver for ROG").as_deref(), Some("3.30805.851.0"));
+        for title in ["Dolby Access", "Intel Wi-Fi Driver", "Realtek Audio Driver"] {
+            assert_eq!(lookup(title), None);
+        }
+    }
 
     #[test]
     fn bios_number_extraction_works() {
@@ -1833,4 +2464,150 @@ mod tests {
             assert_eq!(it.status, "up_to_date", "MyASUS status should be up_to_date");
         }
     }
+
+    fn batch_item(
+        uid: &str,
+        hwid: Option<&str>,
+        title: Option<&str>,
+        cat: Option<&str>,
+        rtk: Option<bool>,
+    ) -> CatalogBatchInstallItem {
+        CatalogBatchInstallItem {
+            update_id: uid.into(),
+            hardware_id: hwid.map(str::to_string),
+            title: title.map(str::to_string),
+            category: cat.map(str::to_string),
+            is_realtek_lan: rtk,
+        }
+    }
+
+    #[test]
+    fn batch_realtek_lan_detection() {
+        // Explicit scan flag wins.
+        assert!(detect_batch_realtek_lan(&batch_item("a", None, None, None, Some(true))));
+        assert!(!detect_batch_realtek_lan(&batch_item(
+            "a",
+            Some("PCI\\VEN_10EC&DEV_8125"),
+            Some("Realtek Ethernet"),
+            Some("Ethernet"),
+            Some(false)
+        )));
+        // VEN_10EC + Ethernet category.
+        assert!(detect_batch_realtek_lan(&batch_item(
+            "a",
+            Some("PCI\\VEN_10EC&DEV_8125&SUBSYS_201F1043"),
+            Some("Realtek PCIe 2.5GbE Family Controller"),
+            Some("Ethernet"),
+            None
+        )));
+        // Realtek Wi-Fi / Bluetooth must NOT trigger the LAN hook.
+        assert!(!detect_batch_realtek_lan(&batch_item(
+            "a",
+            Some("PCI\\VEN_10EC&DEV_B852"),
+            Some("Realtek RTL8852BE WiFi"),
+            Some("Wi-Fi"),
+            None
+        )));
+        assert!(!detect_batch_realtek_lan(&batch_item(
+            "a",
+            Some("USB\\VID_0BDA&PID_B85B"),
+            Some("Realtek Bluetooth"),
+            Some("Bluetooth"),
+            None
+        )));
+        // Intel Ethernet is not Realtek.
+        assert!(!detect_batch_realtek_lan(&batch_item(
+            "a",
+            Some("PCI\\VEN_8086&DEV_15F3"),
+            Some("Intel Ethernet Controller"),
+            Some("Ethernet"),
+            None
+        )));
+        // No category: fall back to title LAN hint.
+        assert!(detect_batch_realtek_lan(&batch_item(
+            "a",
+            None,
+            Some("Realtek PCIe GbE Family Controller LAN Driver"),
+            None,
+            None
+        )));
+    }
+
+    #[test]
+    fn batch_input_validation_rejects_bad_and_duplicate_ids() {
+        let items = vec![
+            batch_item("3F2504E0-4F89-11D3-9A0C-0305E82C3301", None, None, Some("Ethernet"), Some(true)),
+            batch_item("not-a-uuid", None, None, None, None),
+            batch_item("3f2504e0-4f89-11d3-9a0c-0305e82c3301", None, None, None, None),
+            batch_item("'; Remove-Item C:\\ -Recurse; '", None, None, None, None),
+        ];
+        let v = validate_batch_items(&items);
+        assert_eq!(v.len(), 4);
+        assert_eq!(v[0], Ok(true));
+        assert!(v[1].is_err());
+        assert_eq!(v[2], Err("Duplicate update in batch".to_string()));
+        assert!(v[3].is_err());
+    }
+
+    #[test]
+    fn batch_empty_input_returns_without_uac() {
+        let res = install_all_catalog_drivers(Vec::new()).expect("empty batch should succeed");
+        assert_eq!(res.total, 0);
+        assert_eq!(res.succeeded, 0);
+        assert_eq!(res.failed, 0);
+        assert!(!res.reboot_required);
+        assert!(!res.realtek_power_reapplied);
+        assert!(res.results.is_empty());
+    }
+
+    #[test]
+    fn batch_all_invalid_ids_skip_network_and_uac() {
+        let res = install_all_catalog_drivers(vec![
+            batch_item("bad", None, Some("Wi-Fi driver"), None, None),
+            batch_item("", None, None, None, None),
+        ])
+        .expect("invalid-only batch should return per-item errors");
+        assert_eq!(res.total, 2);
+        assert_eq!(res.succeeded, 0);
+        assert_eq!(res.failed, 2);
+        assert_eq!(res.results[0].title, "Wi-Fi driver");
+        assert!(res.results.iter().all(|r| !r.ok && r.message.contains("Invalid")));
+    }
+
+    #[test]
+    fn batch_exec_payload_parsing_handles_bom_and_single_object() {
+        let p = parse_batch_exec_payload(
+            "\u{feff}{\"items\":[{\"index\":0,\"ok\":true,\"pnputil_exit\":3010,\"message\":\"r\"},{\"index\":2,\"ok\":false,\"pnputil_exit\":5,\"message\":\"x\"}],\"realtek_reapplied\":true}",
+        )
+        .expect("array payload");
+        assert_eq!(p.items.len(), 2);
+        assert_eq!(p.items[0].pnputil_exit, 3010);
+        assert!(p.realtek_reapplied);
+
+        let single = parse_batch_exec_payload(
+            "{\"items\":{\"index\":1,\"ok\":true,\"pnputil_exit\":0,\"message\":\"ok\"},\"realtek_reapplied\":false}",
+        )
+        .expect("single-object payload");
+        assert_eq!(single.items.len(), 1);
+        assert_eq!(single.items[0].index, 1);
+        assert!(parse_batch_exec_payload("").is_none());
+    }
+
+    #[test]
+    fn batch_script_installs_in_order_and_hooks_realtek_once() {
+        let entries = vec![
+            (0usize, "C:\\t\\item_0\\driver.cab".to_string(), "C:\\t\\item_0\\extracted".to_string(), false),
+            (2usize, "C:\\t\\item_2\\driver.cab".to_string(), "C:\\t\\item_2\\extracted".to_string(), true),
+        ];
+        let s = build_batch_install_script(&entries, "C:\\t\\result.json", "# RTK_SNIPPET");
+        let p0 = s.find("# ---- item 0 ----").unwrap();
+        let p2 = s.find("# ---- item 2 ----").unwrap();
+        assert!(p0 < p2);
+        assert_eq!(s.matches("pnputil.exe /add-driver").count(), 2);
+        assert_eq!(s.matches("# RTK_SNIPPET").count(), 1);
+        assert!(s.contains("if ($ok -and $false) { $anyRtkOk = $true }"));
+        assert!(s.contains("if ($ok -and $true) { $anyRtkOk = $true }"));
+        assert!(s.contains("'C:\\t\\result.json'"));
+    }
+
 }

@@ -41,3 +41,21 @@ Vendor-neutral Rust modules designed for 100% compatibility between **SCAR COMMA
 - `apply_net_stabilize(req: NetStabilizeRequest) -> Result<NetStabilizeApplyResult, String>`
   - Batches selected fixes into a single hidden UAC elevation (`ShellExecuteExW` `runas` + `SW_HIDE`, or direct when already elevated).
 - Helper exports for reuse: `is_process_elevated()`, `run_ps_script_elevated(path)`, `realtek_post_install_ps_snippet()`.
+
+### 5. `msi_keyboard.rs` — MSI Vigor USB HID RGB
+
+- `get_msi_keyboard_status() -> MsiKeyboardStatus` detects GK71 Sonic and GK50 Elite. Settings reflect the last successful apply in this process, or null.
+- `set_msi_keyboard_rgb(effect, r, g, b, brightness?, speed?, save?)` updates static RGB, overlap/breathing brightness (1–5) and breathing speed (1–3). Saving defaults to true.
+- For A16 Command, include `hidapi` 2.6 under Windows dependencies and run both calls on blocking workers. Other platforms report disconnected.
+
+## ASUS AMD GPU RGB & Settings
+
+Copy amd_gpu.rs into A16 Command and export it from mod.rs. Requires Windows x64,
+serde derive and windows-sys 0.59 with Win32_Foundation and Win32_System_LibraryLoader.
+Call is_available() and has_rgb() on a worker. Discovery caches the first usable
+active discrete Radeon and its System32 ADL context until restart. All calls serialize.
+telemetry() returns optional PMLog sensors and VRAM in MiB. settings() exposes
+supported OD8 IDs and live limits. Pass only edited Change entries to set_settings().
+reset_settings() restores exposed controls only. Writes may require elevation.
+rgb() reads the first LED as the uniform color. set_rgb(rgb, false) previews all
+LEDs on detected ASUS ENE cards. Reserve true for explicit flash saves.

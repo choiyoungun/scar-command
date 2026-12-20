@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   AlertTriangle,
@@ -18,6 +18,8 @@ import {
   AsusUpdateReport,
   CatalogDriverItem,
   CatalogInstallResult,
+  CatalogBatchInstallItem,
+  CatalogBatchInstallResult,
   CatalogScanReport,
   DriverUpdateItem,
   HardwareInfo,
@@ -44,35 +46,70 @@ export function DriversTab({ hardware, onHud }: Props) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [lastInstall, setLastInstall] = useState<CatalogInstallResult | null>(null);
+  const [batchInstalling, setBatchInstalling] = useState(false);
+  const [batchResult, setBatchResult] = useState<CatalogBatchInstallResult | null>(null);
 
   const isAsus = hardware ? hardware.capabilities.asus_drivers : true;
 
-  const loadUpdates = async () => {
+  const loadUpdates = async (silent = false) => {
     if (!isAsus) return;
     setLoading(true);
-    setError(null);
+    if (!silent) setError(null);
     try {
       const res = await invoke<AsusUpdateReport>("fetch_asus_updates", { modelOverride: null });
       setReport(res);
+      setError(null);
     } catch (e) {
-      setError(String(e));
+      if (!silent) setError(String(e));
     } finally {
       setLoading(false);
     }
   };
 
-  const loadCatalog = async () => {
+  const loadCatalog = async (silent = false) => {
     setCatalogLoading(true);
-    setCatalogError(null);
+    if (!silent) setCatalogError(null);
     try {
       const res = await invoke<CatalogScanReport>("scan_catalog_drivers");
       setCatalogReport(res);
+      setCatalogError(null);
     } catch (e) {
-      setCatalogError(String(e));
+      if (!silent) setCatalogError(String(e));
     } finally {
       setCatalogLoading(false);
     }
   };
+
+  const lastRefresh = useRef(-Infinity);
+  const refreshState = useRef({ busy: false, isAsus: false, loadUpdates, loadCatalog });
+  useEffect(() => {
+    refreshState.current = {
+      busy: loading || catalogLoading || Boolean(installingId) || batchInstalling,
+      isAsus: Boolean(hardware?.capabilities.asus_drivers),
+      loadUpdates,
+      loadCatalog,
+    };
+  });
+
+  useEffect(() => {
+    const refresh = () => {
+      const current = refreshState.current;
+      const now = performance.now();
+      if (current.busy || now - lastRefresh.current < 10_000) return;
+      lastRefresh.current = now;
+      if (current.isAsus) void current.loadUpdates(true);
+      void current.loadCatalog(true);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   useEffect(() => {
     loadCatalog();
@@ -85,9 +122,10 @@ export function DriversTab({ hardware, onHud }: Props) {
   }, [hardware?.capabilities.support_model]);
 
   const installCatalogItem = async (item: CatalogDriverItem) => {
-    if (!item.catalog_update_id) return;
+    if (!item.catalog_update_id || batchInstalling) return;
     setInstallingId(item.catalog_update_id);
     setLastInstall(null);
+    setBatchResult(null);
     try {
       const res = await invoke<CatalogInstallResult>("install_catalog_driver", {
         updateId: item.catalog_update_id,
@@ -104,6 +142,39 @@ export function DriversTab({ hardware, onHud }: Props) {
       onHud(t("Catalog Install Error: ") + String(e));
     } finally {
       setInstallingId(null);
+    }
+  };
+
+  const catalogUpdateItems = (catalogReport?.items ?? []).filter(
+    (i) => i.status === "update_available" && Boolean(i.catalog_update_id)
+  );
+
+  const installAllCatalog = async () => {
+    const targets = catalogUpdateItems;
+    if (targets.length === 0 || batchInstalling || installingId) return;
+    setBatchInstalling(true);
+    setBatchResult(null);
+    setLastInstall(null);
+    try {
+      const items: CatalogBatchInstallItem[] = targets.map((item) => ({
+        update_id: item.catalog_update_id as string,
+        hardware_id: item.hardware_id,
+        title: item.catalog_title ?? item.device_name,
+        category: item.device_class,
+        is_realtek_lan: item.is_realtek_lan,
+      }));
+      const res = await invoke<CatalogBatchInstallResult>("install_all_catalog_drivers", { items });
+      setBatchResult(res);
+      let hud = t("{ok}/{total} installed", { ok: res.succeeded, total: res.total });
+      if (res.failed > 0) hud += ` · ${t("{n} failed", { n: res.failed })}`;
+      if (res.reboot_required) hud += ` · ${t("Reboot required to finish installation")}`;
+      if (res.realtek_power_reapplied) hud += ` · ${t("Realtek power-saving re-disabled")}`;
+      onHud(hud);
+      await loadCatalog();
+    } catch (e) {
+      onHud(t("Batch Install Error: ") + String(e));
+    } finally {
+      setBatchInstalling(false);
     }
   };
 
@@ -192,19 +263,98 @@ export function DriversTab({ hardware, onHud }: Props) {
             </p>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {catalogUpdateItems.length >= 2 && (
+            <button
+              onClick={installAllCatalog}
+              disabled={batchInstalling || Boolean(installingId) || catalogLoading}
+              title={t("Downloading, verifying signatures, then installing all updates with a single admin approval")}
+              className="px-3.5 py-2 rounded-xs bg-[#FF1744]/25 hover:bg-[#FF1744]/40 border border-[#FF1744]/60 text-xs font-black text-white flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_12px_rgba(255,23,68,0.25)]"
+            >
+              {batchInstalling ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              {batchInstalling
+                ? t("Installing all... (1 UAC)")
+                : t("Install All Updates ({n})", { n: catalogUpdateItems.length })}
+            </button>
+          )}
           <button
-            onClick={loadCatalog}
-            disabled={catalogLoading || Boolean(installingId)}
+            onClick={() => loadCatalog()}
+            disabled={catalogLoading || Boolean(installingId) || batchInstalling}
             className="px-3.5 py-2 rounded-xs bg-[#00E5FF]/15 hover:bg-[#00E5FF]/25 border border-[#00E5FF]/40 text-xs font-bold text-[#00E5FF] flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
           >
             <RefreshCw className={"w-3.5 h-3.5 " + (catalogLoading ? "animate-spin" : "")} />
             {catalogLoading ? t("Scanning Catalog...") : t("Scan Catalog")}
           </button>
+          </div>
         </div>
 
         {catalogError && (
           <div className="cyber-card border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300 font-mono">
             {catalogError}
+          </div>
+        )}
+
+        {batchInstalling && (
+          <div className="cyber-card border-[#FF1744]/40 bg-[#FF1744]/10 p-3.5 flex items-center gap-2 text-xs text-white font-bold">
+            <RefreshCw className="w-4 h-4 animate-spin text-[#FF5252]" />
+            <span>{t("Installing all... (1 UAC)")}</span>
+            <span className="text-[10px] font-normal text-slate-300">
+              {t("Downloading, verifying signatures, then installing all updates with a single admin approval")}
+            </span>
+          </div>
+        )}
+
+        {batchResult && !batchInstalling && (
+          <div
+            className={
+              "cyber-card p-3.5 space-y-2 text-xs " +
+              (batchResult.failed === 0
+                ? "border-[#00E5FF]/40 bg-[#00E5FF]/10"
+                : "border-amber-400/40 bg-amber-400/10")
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2 text-white font-bold">
+              {batchResult.failed === 0 ? (
+                <CheckCircle2 className="w-4 h-4 text-[#00E5FF]" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 text-amber-300" />
+              )}
+              <span>{t("{ok}/{total} installed", { ok: batchResult.succeeded, total: batchResult.total })}</span>
+              {batchResult.failed > 0 && (
+                <span className="px-2 py-0.5 rounded-xs text-[10px] font-mono bg-amber-400/20 text-amber-200">
+                  {t("{n} failed", { n: batchResult.failed })}
+                </span>
+              )}
+              {batchResult.reboot_required && (
+                <span className="px-2 py-0.5 rounded-xs text-[10px] font-mono bg-[#FF1744]/20 text-[#FF5252]">
+                  {t("Reboot required to finish installation")}
+                </span>
+              )}
+              {batchResult.realtek_power_reapplied && (
+                <span className="px-2 py-0.5 rounded-xs text-[10px] font-mono bg-emerald-500/20 text-emerald-300">
+                  {t("Realtek power-saving re-disabled")}
+                </span>
+              )}
+            </div>
+            {batchResult.results.length > 0 && (
+              <ul className="space-y-1 font-mono text-[11px]">
+                {batchResult.results.map((r) => (
+                  <li key={r.update_id + r.title} className="flex flex-wrap items-start gap-2">
+                    {r.ok ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#00E5FF] shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                    )}
+                    <span className="text-slate-200">{r.title}</span>
+                    <span className={r.ok ? "text-slate-400" : "text-amber-200"}>— {r.message}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
@@ -249,6 +399,7 @@ export function DriversTab({ hardware, onHud }: Props) {
           <div className="space-y-2">
             {catalogReport.items.map((item) => {
               const isBusy = installingId === item.catalog_update_id;
+              const isBatchBusy = batchInstalling && item.status === "update_available";
               return (
                 <div
                   key={item.hardware_id}
@@ -292,7 +443,7 @@ export function DriversTab({ hardware, onHud }: Props) {
                   {item.catalog_update_id && (
                     <button
                       onClick={() => installCatalogItem(item)}
-                      disabled={Boolean(installingId)}
+                      disabled={Boolean(installingId) || batchInstalling}
                       className={
                         "px-3 py-1.5 rounded-xs text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50 " +
                         (item.status === "update_available"
@@ -300,14 +451,16 @@ export function DriversTab({ hardware, onHud }: Props) {
                           : "bg-white/8 hover:bg-[#00E5FF]/20 border border-white/15 hover:border-[#00E5FF]/40 text-slate-200 hover:text-white")
                       }
                     >
-                      {isBusy ? (
+                      {isBusy || isBatchBusy ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <ShieldCheck className="w-3.5 h-3.5" />
                       )}
                       {isBusy
                         ? t("Installing...")
-                        : item.status === "update_available"
+                        : isBatchBusy
+                          ? t("Installing all... (1 UAC)")
+                          : item.status === "update_available"
                           ? t("Verify & Install")
                           : t("Reinstall WHQL")}
                     </button>
@@ -379,7 +532,7 @@ export function DriversTab({ hardware, onHud }: Props) {
             </div>
 
             <button
-              onClick={loadUpdates}
+              onClick={() => loadUpdates()}
               disabled={loading}
               className="px-3.5 py-2 rounded-xs bg-[#00E5FF]/15 hover:bg-[#00E5FF]/25 border border-[#00E5FF]/40 text-xs font-bold text-[#00E5FF] flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
@@ -392,7 +545,7 @@ export function DriversTab({ hardware, onHud }: Props) {
             <div className="cyber-card border-rose-500/40 bg-rose-500/10 p-4 flex items-center justify-between gap-3">
               <div className="text-xs text-rose-300 font-mono">{error}</div>
               <button
-                onClick={loadUpdates}
+                onClick={() => loadUpdates()}
                 className="px-3 py-1.5 rounded-xs bg-rose-500/20 hover:bg-rose-500/30 text-xs font-bold text-white cursor-pointer"
               >
                 {t("Retry")}

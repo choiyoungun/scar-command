@@ -1,3 +1,17 @@
+export type MsiEffect = "overlap" | "static" | "breathing" | "wave" | "radar"
+  | "whirlpool" | "horizon" | "ripple" | "reactive" | "off";
+
+export interface MsiKeyboardStatus {
+  connected: boolean;
+  model: string | null;
+  vid: string | null;
+  pid: string | null;
+  effect: MsiEffect | null;
+  color: [number, number, number] | null;
+  brightness: number | null;
+  speed: number | null;
+}
+
 export interface AuraConfig {
   mode: "static" | "breathing" | "color_cycle" | "rainbow" | "strobing" | "off";
   primary_color: string;
@@ -100,7 +114,44 @@ export interface AcpiSnapshot {
   overdrive: boolean;
 }
 
+export interface AmdSample {
+  name: string;
+  vendor: number;
+  device: number;
+  subsystem_vendor: number;
+  subsystem: number;
+  edge: number | null;
+  hotspot: number | null;
+  memory_temp: number | null;
+  rpm: number | null;
+  fan: number | null;
+  power: number | null;
+  core: number | null;
+  memory: number | null;
+  voltage: number | null;
+  activity: number | null;
+  total: number | null;
+  used: number | null;
+}
+
+export interface AmdSetting {
+  id: number;
+  min: number;
+  max: number;
+  value: number;
+  default: number;
+}
+
+export interface AmdRgb {
+  mode: number;
+  color: [number, number, number];
+}
+
 export interface GpuTelemetry {
+  core_mhz?: number | null;
+  memory_mhz?: number | null;
+  fan_rpm?: number | null;
+  fan_pct?: number | null;
   name: string;
   temp_c: number;
   load_pct: number;
@@ -151,6 +202,8 @@ export interface Capabilities {
   nfc_keystone: boolean;
   nvidia_gpu: boolean;
   asus_drivers: boolean;
+  amd_gpu: boolean;
+  asus_gpu_rgb: boolean;
   razer_mouse: boolean;
   support_model: string;
 }
@@ -312,11 +365,37 @@ export interface CatalogInstallResult {
   message: string;
 }
 
+export interface CatalogBatchInstallItem {
+  update_id: string;
+  hardware_id?: string | null;
+  title?: string | null;
+  category?: string | null;
+  is_realtek_lan?: boolean | null;
+}
+
+export interface CatalogBatchItemResult {
+  update_id: string;
+  title: string;
+  ok: boolean;
+  reboot_required: boolean;
+  message: string;
+}
+
+export interface CatalogBatchInstallResult {
+  total: number;
+  succeeded: number;
+  failed: number;
+  reboot_required: boolean;
+  realtek_power_reapplied: boolean;
+  results: CatalogBatchItemResult[];
+}
+
 export type TabId =
   | "dashboard"
   | "fans"
   | "power"
   | "aura"
+  | "gpu"
   | "razer"
   | "keyboard"
   | "keystone"

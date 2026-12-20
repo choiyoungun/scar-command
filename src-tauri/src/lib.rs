@@ -125,6 +125,27 @@ fn set_lid_action(ac: Option<u32>, dc: Option<u32>) -> Result<modules::power_opt
 }
 
 #[tauri::command]
+async fn get_msi_keyboard_status() -> Result<modules::msi_keyboard::MsiKeyboardStatus, String> {
+    tauri::async_runtime::spawn_blocking(modules::msi_keyboard::get_msi_keyboard_status)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_msi_keyboard_rgb(
+    effect: String, r: u8, g: u8, b: u8,
+    brightness: Option<u8>, speed: Option<u8>, save: Option<bool>,
+) -> Result<modules::msi_keyboard::MsiKeyboardStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        modules::msi_keyboard::set_msi_keyboard_rgb(
+            &effect, [r, g, b], brightness, speed, save.unwrap_or(true),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn get_razer_mouse_status() -> Result<modules::razer_mouse::RazerMouseStatus, String> {
     tauri::async_runtime::spawn_blocking(modules::razer_mouse::get_razer_mouse_status)
         .await
@@ -185,10 +206,47 @@ fn set_keyboard_ctl_config(
     Ok(cfg)
 }
 
+use crate::modules::amd_gpu;
+
 #[tauri::command]
-fn get_capabilities() -> capabilities::Capabilities {
-    let sys = System::new_all();
-    hardware::detect(&sys).capabilities
+async fn get_amd_gpu_telemetry() -> Result<amd_gpu::Telemetry, String> {
+    tauri::async_runtime::spawn_blocking(move || amd_gpu::telemetry())
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_amd_gpu_settings() -> Result<Vec<amd_gpu::Setting>, String> {
+    tauri::async_runtime::spawn_blocking(move || amd_gpu::settings())
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_amd_gpu_settings(changes: Vec<amd_gpu::Change>) -> Result<Vec<amd_gpu::Setting>, String> {
+    tauri::async_runtime::spawn_blocking(move || amd_gpu::set_settings(changes))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn reset_amd_gpu_settings() -> Result<Vec<amd_gpu::Setting>, String> {
+    tauri::async_runtime::spawn_blocking(move || amd_gpu::reset_settings())
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_amd_gpu_rgb() -> Result<amd_gpu::Rgb, String> {
+    tauri::async_runtime::spawn_blocking(move || amd_gpu::rgb())
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn set_amd_gpu_rgb(rgb: amd_gpu::Rgb, save: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || amd_gpu::set_rgb(rgb, save))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_capabilities() -> Result<capabilities::Capabilities, String> {
+    get_hardware_info().await.map(|hw| hw.capabilities)
 }
 
 #[tauri::command]
@@ -244,6 +302,15 @@ async fn install_catalog_driver(
 }
 
 #[tauri::command]
+async fn install_all_catalog_drivers(
+    items: Vec<drivers::CatalogBatchInstallItem>,
+) -> Result<drivers::CatalogBatchInstallResult, String> {
+    tauri::async_runtime::spawn_blocking(move || drivers::install_all_catalog_drivers(items))
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
@@ -273,16 +340,15 @@ fn open_external_url(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn get_hardware_info() -> hardware::HardwareInfo {
-
-    let sys = System::new_all();
-    hardware::detect(&sys)
+async fn get_hardware_info() -> Result<hardware::HardwareInfo, String> {
+    tauri::async_runtime::spawn_blocking(|| hardware::detect(&System::new_all()))
+        .await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn get_telemetry() -> SystemTelemetry {
-    let mut sys = System::new_all();
-    telemetry::collect_telemetry(&mut sys)
+async fn get_telemetry() -> Result<SystemTelemetry, String> {
+    tauri::async_runtime::spawn_blocking(|| telemetry::collect_telemetry(&mut System::new_all()))
+        .await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -573,6 +639,12 @@ pub fn run() {
             get_telemetry,
             get_hardware_info,
             get_capabilities,
+            get_amd_gpu_telemetry,
+            get_amd_gpu_settings,
+            set_amd_gpu_settings,
+            reset_amd_gpu_settings,
+            get_amd_gpu_rgb,
+            set_amd_gpu_rgb,
             fetch_asus_updates,
             open_external_url,
             get_autostart,
@@ -600,6 +672,8 @@ pub fn run() {
             set_cpu_boost_mode,
             set_power_timeouts,
             set_lid_action,
+            get_msi_keyboard_status,
+            set_msi_keyboard_rgb,
             get_razer_mouse_status,
             set_razer_dpi,
             set_razer_polling_rate,
@@ -611,6 +685,7 @@ pub fn run() {
             apply_net_stabilize,
             scan_catalog_drivers,
             install_catalog_driver,
+            install_all_catalog_drivers,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SCAR COMMAND");

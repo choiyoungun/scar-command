@@ -8,6 +8,10 @@ use std::os::windows::process::CommandExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GpuTelemetry {
+    pub core_mhz: Option<i32>,
+    pub memory_mhz: Option<i32>,
+    pub fan_rpm: Option<i32>,
+    pub fan_pct: Option<i32>,
     pub name: String,
     pub temp_c: f32,
     pub load_pct: f32,
@@ -45,12 +49,26 @@ pub fn query_nvidia_smi() -> Option<GpuTelemetry> {
         return None;
     }
     Some(GpuTelemetry {
+        core_mhz: None, memory_mhz: None, fan_rpm: None, fan_pct: None,
         name: parts[0].to_string(),
         temp_c: parts[1].parse().unwrap_or(0.0),
         load_pct: parts[2].parse().unwrap_or(0.0),
         vram_used_mb: parts[3].parse().unwrap_or(0.0),
         vram_total_mb: parts[4].parse().unwrap_or(0.0),
         power_w: parts[5].parse().unwrap_or(0.0),
+    })
+}
+
+pub fn query_amd() -> Option<GpuTelemetry> {
+    let g = crate::modules::amd_gpu::telemetry().ok()?;
+    Some(GpuTelemetry {
+        name: g.name,
+        temp_c: g.edge.or(g.hotspot).unwrap_or_default() as f32,
+        load_pct: g.activity.unwrap_or_default() as f32,
+        vram_used_mb: g.used.unwrap_or_default() as f32,
+        vram_total_mb: g.total.unwrap_or_default() as f32,
+        power_w: g.power.unwrap_or_default() as f32,
+        core_mhz: g.core, memory_mhz: g.memory, fan_rpm: g.rpm, fan_pct: g.fan,
     })
 }
 
@@ -61,7 +79,7 @@ pub fn collect_telemetry(sys: &mut System) -> SystemTelemetry {
     let ram_used_gb = (sys.used_memory() as f32) / (1024.0 * 1024.0 * 1024.0);
     let ram_total_gb = (sys.total_memory() as f32) / (1024.0 * 1024.0 * 1024.0);
     let acpi = acpi::read_snapshot();
-    let gpu = query_nvidia_smi();
+    let gpu = query_nvidia_smi().or_else(query_amd);
     SystemTelemetry {
         cpu_usage_pct,
         ram_used_gb,

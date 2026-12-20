@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Bluetooth, Gamepad2, Keyboard, Plus, RefreshCw, Trash2, Usb } from "lucide-react";
-import { KeyboardCtlConfig, KeyboardDeviceInfo } from "../types";
+import { KeyboardCtlConfig, KeyboardDeviceInfo, MsiEffect, MsiKeyboardStatus } from "../types";
 import { useI18n } from "../i18n";
 
 interface Props {
@@ -19,8 +19,104 @@ const MACRO_TRIGGERS = [
   "1", "2", "3", "4", "5", "6", "7", "8", "9",
 ];
 
+const modes: Record<MsiEffect, string> = {
+  overlap: "Overlap / Rainbow", static: "Static", breathing: "Breathing",
+  wave: "Wave", radar: "Radar", whirlpool: "Whirlpool", horizon: "Horizon",
+  ripple: "Ripple", reactive: "Reactive", off: "Off",
+};
+
+function MsiCard({ status, onHud }: Props & { status: MsiKeyboardStatus }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState({
+    effect: status.effect,
+    color: status.color ? "#" + status.color.map(v => v.toString(16).padStart(2, "0")).join("") : "#00e5ff",
+    brightness: status.brightness ?? 5,
+    speed: status.speed ?? 2,
+  });
+  const [error, setError] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const sequence = useRef(0);
+  const queue = useRef(Promise.resolve());
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+    sequence.current++;
+  }, []);
+
+  function apply(change: Partial<typeof draft>, delay = 0) {
+    const next = { ...draft, ...change };
+    setDraft(next);
+    setError(false);
+    const ticket = ++sequence.current;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      queue.current = queue.current.then(async () => {
+        if (ticket !== sequence.current) return;
+        const { effect, color, brightness, speed } = next;
+        const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+        try {
+          await invoke<MsiKeyboardStatus>("set_msi_keyboard_rgb", {
+            effect, r, g, b, save: true,
+            brightness: effect === "overlap" || effect === "breathing" ? brightness : null,
+            speed: effect === "breathing" ? speed : null,
+          });
+          if (ticket === sequence.current) onHud(t("MSI lighting applied"));
+        } catch {
+          if (ticket !== sequence.current) return;
+          setError(true);
+          onHud(t("Could not apply MSI lighting"));
+        }
+      });
+    }, delay);
+  }
+
+  const button = (active: boolean) => "rounded-xs border px-3 py-1.5 font-bold " +
+    (active ? "border-[#00E5FF]/50 bg-[#00E5FF]/10 text-[#00E5FF]"
+      : "border-white/10 bg-white/5 text-slate-300 hover:border-white/30");
+  return (
+    <section className="cyber-card p-4 space-y-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="font-bold tracking-widest uppercase text-white">{t("MSI Vigor RGB")}</h3>
+        <span className="border border-[#00E5FF]/30 px-2 py-1 text-[#00E5FF]">{status.model}</span>
+        <span className="font-mono text-slate-400">VID_{status.vid}:PID_{status.pid}</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(modes) as MsiEffect[]).map(effect => (
+          <button key={effect} aria-pressed={draft.effect === effect} className={button(draft.effect === effect)}
+            onClick={() => apply({ effect })}>{t(modes[effect])}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-4 text-slate-300">
+        <label className="flex items-center gap-2">
+          {t("Color")}
+          <input type="color" disabled={draft.effect !== "static"} className="disabled:opacity-30"
+            value={draft.color} onChange={e => apply({ color: e.target.value }, 200)} />
+        </label>
+        {(draft.effect === "overlap" || draft.effect === "breathing") && (
+          <label className="flex items-center gap-2">
+            {t("Brightness")}
+            <input type="range" min={1} max={5} step={1} value={draft.brightness}
+              className="accent-[#00E5FF]" onChange={e => apply({ brightness: +e.target.value }, 200)} />
+            {draft.brightness * 20}%
+          </label>
+        )}
+        {draft.effect === "breathing" && (
+          <div className="flex items-center gap-2">
+            {t("Effect Speed")}
+            {["Slow", "Medium", "Fast"].map((label, i) => (
+              <button key={label} className={button(draft.speed === i + 1)} aria-pressed={draft.speed === i + 1}
+                onClick={() => apply({ speed: i + 1 })}>{t(label)}</button>
+            ))}
+          </div>
+        )}
+      </div>
+      {error && <p role="alert" className="text-red-400">{t("Could not apply MSI lighting")}</p>}
+    </section>
+  );
+}
+
 export function KeyboardTab({ onHud }: Props) {
   const { t } = useI18n();
+  const [msiStatus, setMsiStatus] = useState<MsiKeyboardStatus | null>(null);
   const [devices, setDevices] = useState<KeyboardDeviceInfo[]>([]);
   const [cfg, setCfg] = useState<KeyboardCtlConfig>({
     win_key_lock: false,
@@ -41,6 +137,9 @@ export function KeyboardTab({ onHud }: Props) {
 
   const refresh = async () => {
     setLoading(true);
+    const msi = invoke<MsiKeyboardStatus>("get_msi_keyboard_status")
+      .then(setMsiStatus)
+      .catch(() => setMsiStatus(null));
     try {
       const [devs, curCfg] = await Promise.all([
         invoke<KeyboardDeviceInfo[]>("get_keyboard_devices"),
@@ -51,6 +150,7 @@ export function KeyboardTab({ onHud }: Props) {
     } catch (e) {
       onHud(t("Keyboard Error: ") + String(e));
     } finally {
+      await msi;
       setLoading(false);
     }
   };
@@ -109,6 +209,8 @@ export function KeyboardTab({ onHud }: Props) {
           </button>
         </div>
       </div>
+
+      {msiStatus?.connected && <MsiCard key={msiStatus.pid} status={msiStatus} onHud={onHud} />}
 
       {/* Connected BT & USB Keyboards */}
       <div className="cyber-card p-4 space-y-3">

@@ -10,11 +10,11 @@ interface Props {
 }
 
 const boostModes = [
-  { val: 0, label: "Disabled" },
-  { val: 1, label: "Enabled" },
-  { val: 2, label: "Aggressive" },
-  { val: 3, label: "Efficient Enabled" },
-  { val: 4, label: "Efficient Aggressive" },
+  { val: 0, label: "Disabled", ko: "끄기", en: "Off" },
+  { val: 1, label: "Enabled", ko: "표준", en: "Standard" },
+  { val: 2, label: "Aggressive", ko: "최대 부스트", en: "Max Boost" },
+  { val: 3, label: "Efficient Enabled", ko: "절전형", en: "Eco" },
+  { val: 4, label: "Efficient Aggressive", ko: "균형 (추천)", en: "Balanced (Rec.)" },
 ];
 
 const lidActions = [
@@ -30,24 +30,24 @@ const isCustomTimeout = (v: number | undefined) => v !== undefined && !timeoutPr
 
 const boostDesc: Record<number, { ko: string; en: string }> = {
   0: {
-    ko: "터보 부스트를 끕니다. 온도와 팬 소음이 가장 낮지만 성능이 떨어집니다.",
-    en: "Turns Turbo Boost off. Coolest and quietest, but lower performance.",
+    ko: "Windows: 사용 안 함. 터보 부스트를 끕니다. 온도와 팬 소음이 가장 낮지만 성능이 떨어집니다.",
+    en: "Windows: Disabled. Turns Turbo Boost off. Coolest and quietest, but lower performance.",
   },
   1: {
-    ko: "부하가 걸리면 표준 수준으로 클럭을 올립니다.",
-    en: "Standard boost: raises clocks moderately under load.",
+    ko: "Windows: 사용. 부하가 걸리면 표준 수준으로 클럭을 올립니다.",
+    en: "Windows: Enabled. Standard boost: raises clocks moderately under load.",
   },
   2: {
-    ko: "Windows 기본값. 부하가 걸리면 바로 최대 클럭까지 올려 성능이 가장 높지만 발열·소음이 큽니다.",
-    en: "Windows default. Jumps to max clocks under load for top performance, with higher heat and noise.",
+    ko: "Windows: 적극적 (기본값). 부하가 걸리면 바로 최대 클럭까지 올려 성능이 가장 높지만 발열·소음이 큽니다.",
+    en: "Windows: Aggressive (default). Jumps to max clocks under load for top performance, with higher heat and noise.",
   },
   3: {
-    ko: "배터리와 발열을 아끼면서 꼭 필요할 때만 약하게 부스트합니다.",
-    en: "Mild boost only when needed, saving battery and reducing heat.",
+    ko: "Windows: 효율적 사용. 배터리와 발열을 아끼면서 꼭 필요할 때만 약하게 부스트합니다.",
+    en: "Windows: Efficient Enabled. Mild boost only when needed, saving battery and reducing heat.",
   },
   4: {
-    ko: "성능은 최대한 유지하면서 불필요한 클럭 상승을 줄이는 균형 모드입니다. 게이밍 노트북에 추천합니다.",
-    en: "Balanced: keeps most performance while limiting unnecessary clock spikes. Recommended for gaming laptops.",
+    ko: "Windows: 효율적 적극적. 성능은 최대한 유지하면서 불필요한 클럭 상승을 줄이는 균형 모드입니다. 게이밍 노트북에 추천합니다.",
+    en: "Windows: Efficient Aggressive. Balanced: keeps most performance while limiting unnecessary clock spikes. Recommended for gaming laptops.",
   },
 };
 
@@ -343,13 +343,13 @@ export function PowerOptionsTab({ hardware, onHud }: Props) {
                       : "bg-white/5 border-white/10 text-slate-400 hover:text-white")
                   }
                 >
-                  {t(m.label)}
+                  {ko ? m.ko : m.en}
                 </button>
               ))}
             </div>
             {snap && boostDesc[snap.cpu_boost_ac] && (
               <div className="text-[10px] text-slate-400 leading-snug">
-                <span className="font-bold text-[#FF1744]">{t(boostModes[snap.cpu_boost_ac]?.label ?? "")}</span>
+                <span className="font-bold text-[#FF1744]">{(ko ? boostModes[snap.cpu_boost_ac]?.ko : boostModes[snap.cpu_boost_ac]?.en) ?? ""}</span>
                 {" · "}
                 {ko ? boostDesc[snap.cpu_boost_ac].ko : boostDesc[snap.cpu_boost_ac].en}
               </div>
@@ -372,13 +372,13 @@ export function PowerOptionsTab({ hardware, onHud }: Props) {
                         : "bg-white/5 border-white/10 text-slate-400 hover:text-white")
                     }
                   >
-                    {t(m.label)}
+                    {ko ? m.ko : m.en}
                   </button>
                 ))}
               </div>
               {snap && boostDesc[snap.cpu_boost_dc] && (
                 <div className="text-[10px] text-slate-400 leading-snug">
-                  <span className="font-bold text-[#00E5FF]">{t(boostModes[snap.cpu_boost_dc]?.label ?? "")}</span>
+                  <span className="font-bold text-[#00E5FF]">{(ko ? boostModes[snap.cpu_boost_dc]?.ko : boostModes[snap.cpu_boost_dc]?.en) ?? ""}</span>
                   {" · "}
                   {ko ? boostDesc[snap.cpu_boost_dc].ko : boostDesc[snap.cpu_boost_dc].en}
                 </div>

@@ -28,6 +28,7 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
     { id: "fans", label: "Fan & Power", sub: "Curves · PL1/PL2", icon: Fan, show: showFans },
     { id: "power", label: "Power Options", sub: "Plans · Boost · Net Fix", icon: Zap, show: true },
     { id: "aura", label: "RGB Lighting", sub: "Direct HID", icon: Palette, show: showAura },
+    { id: "gpu", label: "AMD GPU", sub: "Telemetry & tuning", icon: Monitor, show: Boolean(caps?.amd_gpu) },
     { id: "razer", label: "Razer Mouse", sub: "DPI · Battery · RGB", icon: Mouse, show: showRazer },
     { id: "keyboard", label: "Keyboard", sub: "BT · Remap · Macros", icon: Keyboard, show: true },
     { id: "keystone", label: "NFC Key", sub: "Keystone II · Vault", icon: KeyRound, show: showNfc },
@@ -35,7 +36,7 @@ export function Sidebar({ hardware, active, onSelect, acpiOk, auraOk, nfcOk }: P
     { id: "settings", label: "Settings", sub: "Modules · Startup", icon: Settings, show: true },
   ];
 
-  const hasAnyLink = showFans || showAura || showRazer || showNfc || showDrivers;
+  const hasAnyLink = caps?.amd_gpu || showFans || showAura || showRazer || showNfc || showDrivers;
 
   return (
     <aside className="w-60 shrink-0 border-r border-white/10 bg-[#090B11]/95 flex flex-col justify-between p-4 select-none overflow-y-auto">

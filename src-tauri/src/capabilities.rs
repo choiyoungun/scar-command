@@ -13,6 +13,8 @@ pub struct Capabilities {
     pub rgb_aura: bool,
     pub nfc_keystone: bool,
     pub nvidia_gpu: bool,
+    pub amd_gpu: bool,
+    pub asus_gpu_rgb: bool,
     pub asus_drivers: bool,
     pub razer_mouse: bool,
     /// Normalized model identifier queried against ASUS Support API
@@ -89,6 +91,8 @@ pub fn resolve_capabilities(
         rgb_aura,
         nfc_keystone: is_laptop && nfc_keystone,
         nvidia_gpu,
+        amd_gpu: crate::modules::amd_gpu::is_available(),
+        asus_gpu_rgb: crate::modules::amd_gpu::has_rgb(),
         asus_drivers: is_asus && !support_model.is_empty(),
         razer_mouse,
         support_model,

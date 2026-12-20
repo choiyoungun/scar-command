@@ -213,6 +213,8 @@ pub fn detect(sys: &System) -> HardwareInfo {
         .unwrap_or_else(|| "Unknown CPU".into());
 
     let gpu_info = crate::telemetry::query_nvidia_smi();
+    let nvidia = gpu_info.is_some();
+    let gpu_info = gpu_info.or_else(crate::telemetry::query_amd);
     let (gpu, gpu_vram_gb) = match gpu_info {
         Some(g) => (
             Some(clean_gpu(&g.name)),
@@ -237,7 +239,7 @@ pub fn detect(sys: &System) -> HardwareInfo {
         acpi_ok,
         aura_ok,
         nfc_ok,
-        gpu.is_some(),
+        nvidia,
         crate::modules::razer_mouse::is_available(),
         &short_model,
         &board_product,

@@ -12,6 +12,7 @@ import { AuraTab } from "./components/AuraTab";
 import { KeystoneTab } from "./components/KeystoneTab";
 import { DriversTab } from "./components/DriversTab";
 import { PowerOptionsTab } from "./components/PowerOptionsTab";
+import { GpuTab } from "./components/GpuTab";
 import { RazerMouseTab } from "./components/RazerMouseTab";
 import { KeyboardTab } from "./components/KeyboardTab";
 import { SettingsTab } from "./components/SettingsTab";
@@ -75,7 +76,8 @@ export default function App() {
     const caps = hardware?.capabilities;
     const acpiOk = telemetry?.acpi.available ?? false;
     const nfcOk = Boolean(keystone?.reader_name);
-    if (tab === "fans" && (!acpiOk || (caps && !caps.fan_power))) setTab("dashboard");
+    if (tab === "gpu" && !caps?.amd_gpu) setTab("dashboard");
+    else if (tab === "fans" && (!acpiOk || (caps && !caps.fan_power))) setTab("dashboard");
     else if (tab === "aura" && (!auraPresent || (caps && !caps.rgb_aura))) setTab("dashboard");
     else if (tab === "keystone" && (!nfcOk || (caps && !caps.nfc_keystone))) setTab("dashboard");
     else if (tab === "drivers" && caps && !caps.asus_drivers) setTab("dashboard");
@@ -289,6 +291,7 @@ export default function App() {
           )}
 
           {tab === "power" && <PowerOptionsTab hardware={hardware} onHud={showHud} />}
+          {tab === "gpu" && hardware?.capabilities?.amd_gpu && <GpuTab rgb={hardware.capabilities.asus_gpu_rgb} />}
           {tab === "razer" && <RazerMouseTab onHud={showHud} />}
           {tab === "keyboard" && <KeyboardTab onHud={showHud} />}
           {tab === "drivers" && <DriversTab hardware={hardware} onHud={showHud} />}
