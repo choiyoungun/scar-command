@@ -117,7 +117,7 @@ fn is_laptop_chassis_wmi() -> bool {
     false
 }
 
-fn detect_device_kind() -> String {
+pub(crate) fn detect_device_kind() -> String {
     if has_system_battery() || is_laptop_chassis_wmi() {
         "laptop".into()
     } else {
@@ -212,7 +212,7 @@ pub fn detect(sys: &System) -> HardwareInfo {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Unknown CPU".into());
 
-    let gpu_info = crate::telemetry::query_nvidia_smi();
+    let gpu_info = crate::telemetry::query_nvidia();
     let nvidia = gpu_info.is_some();
     let gpu_info = gpu_info.or_else(crate::telemetry::query_amd);
     let (gpu, gpu_vram_gb) = match gpu_info {

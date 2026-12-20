@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+.app-paused *, .app-paused *::before, .app-paused *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
 :root {
   --scar-bg: #08090D;
   --scar-panel: #0E1118;

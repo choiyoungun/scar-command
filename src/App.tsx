@@ -35,6 +35,33 @@ export default function App() {
   };
 
   useEffect(() => {
+    let active = true;
+    let receivedEvent = false;
+    let disposed = false;
+    const sync = () => {
+      if (!disposed) document.documentElement.classList.toggle("app-paused", !active || document.hidden);
+    };
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    const unlisten = listen<boolean>("window-visibility", ({ payload }) => {
+      receivedEvent = true;
+      active = payload;
+      sync();
+    });
+    // Startup may have hidden the window before the listener was registered.
+    unlisten.then(() => invoke<boolean>("is_window_active")).then((initial) => {
+      if (!receivedEvent) active = initial;
+      sync();
+    }).catch(console.error);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", sync);
+      void unlisten.then((stop) => stop()).catch(console.error);
+      document.documentElement.classList.remove("app-paused");
+    };
+  }, []);
+
+  useEffect(() => {
     (async () => {
       try {
         const [cfg, tel, ks, disp, vlt, auraOk, hw] = await Promise.all([
@@ -116,7 +143,7 @@ export default function App() {
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Bar */}
-        <header className="h-16 px-6 border-b border-white/10 bg-[#0A0C12]/80 backdrop-blur-md flex items-center justify-between shrink-0">
+        <header className="h-16 px-6 border-b border-white/10 bg-[#0B0D14]/95 flex items-center justify-between shrink-0">
           <div>
             <h1 className="text-lg font-black tracking-[0.14em] uppercase text-white">
               {tab === "dashboard" && t("Command Center")}

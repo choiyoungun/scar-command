@@ -1,5 +1,6 @@
 pub mod modules;
 pub mod acpi;
+mod battery_guard;
 pub mod capabilities;
 pub mod drivers;
 pub mod aura;
@@ -13,6 +14,7 @@ pub mod vault;
 use config::{AppConfig, AuraConfig, FanCurve};
 use display::DisplayInfo;
 use keystone::KeystoneStatus;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use sysinfo::System;
 use tauri::{
@@ -24,6 +26,7 @@ use telemetry::SystemTelemetry;
 use vault::VaultStatus;
 
 pub struct AppState {
+    window_active: Arc<AtomicBool>,
     pub config: Arc<Mutex<AppConfig>>,
     pub keystone: Arc<Mutex<KeystoneStatus>>,
     pub tray_menu: Mutex<Option<TrayMenuItems>>,
@@ -522,7 +525,32 @@ fn unmount_shadow_vault() -> Result<String, String> {
     vault::unmount_vault()
 }
 
+fn set_window_active(w: &tauri::WebviewWindow, active: bool) {
+    w.state::<AppState>().window_active.store(active, Ordering::Relaxed);
+    let _ = w.emit("window-visibility", active);
+    #[cfg(windows)]
+    let _ = w.with_webview(move |wv| unsafe {
+        let _ = wv.controller().SetIsVisible(active);
+    });
+}
+
+fn restore_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        set_window_active(&w, true);
+    }
+}
+
+#[tauri::command]
+fn is_window_active(state: State<'_, AppState>) -> bool {
+    state.window_active.load(Ordering::Relaxed)
+}
+
 pub fn run() {
+    let started_minimized = std::env::args().any(|a| a == "--minimized");
+    let window_active = Arc::new(AtomicBool::new(!started_minimized));
     let initial_cfg = config::load_config();
     let initial_ks = keystone::probe_now(&initial_cfg);
     let config_arc = Arc::new(Mutex::new(initial_cfg));
@@ -533,25 +561,27 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.unminimize();
-                let _ = win.show();
-                let _ = win.set_focus();
-            }
+            restore_main(app);
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(AppState {
+            window_active: window_active.clone(),
             config: config_arc,
             keystone: keystone_arc,
             tray_menu: Mutex::new(None),
         })
         .setup(move |app| {
             // Started by the Windows Run entry with --minimized: stay in the tray.
-            if std::env::args().any(|a| a == "--minimized") {
+            if started_minimized {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
+                    set_window_active(&w, false);
                 }
+            }
+
+            if hardware::detect_device_kind() == "laptop" && acpi::read_snapshot().available {
+                battery_guard::start(cfg_for_setup.clone());
             }
 
             // System Tray
@@ -574,12 +604,7 @@ pub fn run() {
                 .tooltip("SCAR COMMAND — ROG Strix SCAR")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
+                    "open" => restore_main(app),
                     "silent" => { let _ = acpi::set_performance_mode(2); }
                     "balanced" => { let _ = acpi::set_performance_mode(0); }
                     "turbo" => { let _ = acpi::set_performance_mode(1); }
@@ -593,10 +618,7 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        if let Some(w) = tray.app_handle().get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
+                        restore_main(tray.app_handle());
                     }
                 })
                 .build(app)?;
@@ -610,15 +632,32 @@ pub fn run() {
             std::thread::spawn(move || {
                 let mut sys = System::new_all();
                 loop {
-                    let snap = telemetry::collect_telemetry(&mut sys);
-                    let _ = handle.emit("telemetry-update", &snap);
                     std::thread::sleep(std::time::Duration::from_secs(2));
+                    if !window_active.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let snap = telemetry::collect_telemetry(&mut sys);
+                    if window_active.load(Ordering::Relaxed) {
+                        let _ = handle.emit("telemetry-update", &snap);
+                    }
                 }
             });
 
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let WindowEvent::Resized(_) = event {
+                let active = window.is_visible().unwrap_or(false)
+                    && !window.is_minimized().unwrap_or(false);
+                if active != window.state::<AppState>().window_active.load(Ordering::Relaxed) {
+                    if let Some(w) = window.get_webview_window("main") {
+                        set_window_active(&w, active);
+                    }
+                }
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let minimize = window
                     .app_handle()
@@ -630,10 +669,14 @@ pub fn run() {
                 if minimize {
                     api.prevent_close();
                     let _ = window.hide();
+                    if let Some(w) = window.get_webview_window("main") {
+                        set_window_active(&w, false);
+                    }
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
+            is_window_active,
             get_config,
             save_app_config,
             get_telemetry,
@@ -705,9 +748,9 @@ mod hw_tests {
         println!("LIVE AURA HID (VID_0B05): {}", aura_ok);
         assert!(aura_ok, "ASUS Aura HID VID_0B05&PID_19B6 should be present");
 
-        let gpu = telemetry::query_nvidia_smi();
+        let gpu = telemetry::query_nvidia();
         println!("LIVE NVIDIA GPU: {:?}", gpu);
-        assert!(gpu.is_some(), "RTX 3080 Ti nvidia-smi should return telemetry");
+        assert!(gpu.is_some(), "RTX 3080 Ti should return telemetry");
 
         let disp = display::get_display_info();
         println!("LIVE DISPLAY: {:?}", disp);

@@ -21,7 +21,7 @@ export function KeystoneBadge({ status, onClick }: { status: KeystoneStatus | nu
     >
       <div className="relative flex items-center justify-center">
         {present && (
-          <span className="absolute w-3.5 h-3.5 rounded-full bg-[#FF1744] animate-ping opacity-60" />
+          <span className="absolute -top-1 -right-1 w-1.5 h-1.5 rounded-full bg-[#FF1744] shadow-[0_0_5px_#FF1744]" />
         )}
         <KeyRound className={"w-4 h-4 relative " + (present ? "text-[#FF1744]" : "text-slate-500")} />
       </div>

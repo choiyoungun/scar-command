@@ -15,9 +15,9 @@ export function Gauge({ label, value, max, unit, sublabel, accent = "crimson" }:
   const dashOffset = arcLen * (1 - pct);
 
   const colorMap = {
-    crimson: { stroke: "#FF1744", glow: "rgba(255,23,68,0.65)", text: "text-[#FF1744]", dot: "bg-[#FF1744]" },
-    cyan: { stroke: "#00E5FF", glow: "rgba(0,229,255,0.6)", text: "text-[#00E5FF]", dot: "bg-[#00E5FF]" },
-    amber: { stroke: "#FFAB00", glow: "rgba(255,171,0,0.6)", text: "text-amber-400", dot: "bg-amber-400" },
+    crimson: { stroke: "#FF1744", text: "text-[#FF1744]", dot: "bg-[#FF1744]" },
+    cyan: { stroke: "#00E5FF", text: "text-[#00E5FF]", dot: "bg-[#00E5FF]" },
+    amber: { stroke: "#FFAB00", text: "text-amber-400", dot: "bg-amber-400" },
   }[accent];
 
   // Segmented tick marks around the 270° arc (gap at the bottom)
@@ -68,7 +68,6 @@ export function Gauge({ label, value, max, unit, sublabel, accent = "crimson" }:
               stroke={tk.lit ? colorMap.stroke : "rgba(255,255,255,0.16)"}
               strokeWidth={tk.major ? 1.8 : 1.1}
               strokeLinecap="round"
-              style={tk.lit ? { filter: "drop-shadow(0 0 2px " + colorMap.glow + ")" } : undefined}
             />
           ))}
 
@@ -94,8 +93,7 @@ export function Gauge({ label, value, max, unit, sublabel, accent = "crimson" }:
               strokeDasharray={arcLen + " " + circ}
               strokeDashoffset={dashOffset}
               style={{
-                transition: "stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1)",
-                filter: "drop-shadow(0 0 6px " + colorMap.glow + ") drop-shadow(0 0 14px " + colorMap.glow + ")",
+                transition: "stroke-dashoffset 180ms ease-out",
               }}
             />
           </g>
