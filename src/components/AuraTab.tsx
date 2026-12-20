@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Palette, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Palette, Radio } from "lucide-react";
 import { AuraConfig } from "../types";
 import { useI18n } from "../i18n";
 
@@ -26,9 +26,44 @@ const presets = [
   { name: "Stealth White", c1: "#FFFFFF", c2: "#475569" },
 ];
 
+const brightnessLabels = ["OFF", "33%", "66%", "100%"] as const;
+
 export function AuraTab({ aura, auraPresent, onApply }: Props) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<AuraConfig>(aura);
+  const debounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDraft(aura);
+  }, [aura]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, []);
+
+  const applyImmediate = (next: AuraConfig) => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    setDraft(next);
+    onApply(next);
+  };
+
+  const applyDebounced = (next: AuraConfig) => {
+    setDraft(next);
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    debounceRef.current = window.setTimeout(() => {
+      debounceRef.current = null;
+      onApply(next);
+    }, 120);
+  };
 
   const previewClass =
     draft.mode === "off" || draft.brightness === 0
@@ -72,7 +107,7 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
         {modes.map((m) => (
           <button
             key={m.id}
-            onClick={() => setDraft({ ...draft, mode: m.id })}
+            onClick={() => applyImmediate({ ...draft, mode: m.id })}
             className={
               "cyber-card p-3 text-left cursor-pointer transition-all " +
               (draft.mode === m.id ? "cyber-card-crimson bg-[#FF1744]/15" : "hover:border-white/25")
@@ -94,7 +129,7 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
               <input
                 type="color"
                 value={draft.primary_color}
-                onChange={(e) => setDraft({ ...draft, primary_color: e.target.value })}
+                onChange={(e) => applyDebounced({ ...draft, primary_color: e.target.value })}
                 className="w-9 h-7 bg-transparent cursor-pointer"
               />
               <span className="font-mono text-slate-400">{draft.primary_color}</span>
@@ -104,7 +139,7 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
               <input
                 type="color"
                 value={draft.secondary_color}
-                onChange={(e) => setDraft({ ...draft, secondary_color: e.target.value })}
+                onChange={(e) => applyDebounced({ ...draft, secondary_color: e.target.value })}
                 className="w-9 h-7 bg-transparent cursor-pointer"
               />
               <span className="font-mono text-slate-400">{draft.secondary_color}</span>
@@ -113,8 +148,8 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
           <div className="flex flex-wrap gap-2">
             {presets.map((p) => (
               <button
-                key={t(p.name)}
-                onClick={() => setDraft({ ...draft, primary_color: p.c1, secondary_color: p.c2 })}
+                key={p.name}
+                onClick={() => applyImmediate({ ...draft, primary_color: p.c1, secondary_color: p.c2 })}
                 className="px-2.5 py-1 text-[11px] font-semibold bg-white/5 hover:bg-white/10 border border-white/10 rounded-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p.c1 }} />
@@ -134,7 +169,7 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
               {[0, 1, 2, 3].map((lvl) => (
                 <button
                   key={lvl}
-                  onClick={() => setDraft({ ...draft, brightness: lvl })}
+                  onClick={() => applyImmediate({ ...draft, brightness: lvl })}
                   className={
                     "py-1.5 text-xs font-bold rounded-xs border cursor-pointer " +
                     (draft.brightness === lvl
@@ -142,7 +177,7 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
                       : "bg-white/5 border-white/10 text-slate-400")
                   }
                 >
-                  {lvl === 0 ? "OFF" : `${lvl * 33}%`}
+                  {brightnessLabels[lvl]}
                 </button>
               ))}
             </div>
@@ -151,8 +186,8 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
             <div className="grid grid-cols-3 gap-2">
               {(["slow", "medium", "fast"] as const).map((s) => (
                 <button
-                  key={t(s)}
-                  onClick={() => setDraft({ ...draft, speed: s })}
+                  key={s}
+                  onClick={() => applyImmediate({ ...draft, speed: s })}
                   className={
                     "py-1.5 text-xs font-bold uppercase rounded-xs border cursor-pointer " +
                     (draft.speed === s
@@ -166,12 +201,13 @@ export function AuraTab({ aura, auraPresent, onApply }: Props) {
             </div>
           </div>
 
-          <button
-            onClick={() => onApply(draft)}
-            className="w-full py-2.5 bg-[#FF1744] hover:bg-[#ff2e55] text-white text-xs font-black tracking-widest uppercase rounded-xs flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(255,23,68,0.35)]"
-          >
-            <Sparkles className="w-4 h-4" /> {t("Apply RGB Lighting to Keyboard")}
-          </button>
+          <div className="w-full py-2 px-3 rounded-xs border border-[#00E5FF]/25 bg-[#00E5FF]/8 flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-2 font-bold text-[#00E5FF] tracking-wide">
+              <Radio className="w-3.5 h-3.5" />
+              {t("Live Auto-Apply")}
+            </span>
+            <span className="text-slate-400">{t("Changes apply immediately to keyboard")}</span>
+          </div>
         </div>
       </div>
     </div>

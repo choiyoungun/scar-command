@@ -68,3 +68,7 @@ SCAR COMMAND는 독립적으로 작성된 Rust 구현이지만, 공개된 ASUS A
 ## 라이선스 / License
 
 [MIT](LICENSE)
+
+## New in v1.1.0
+- **Laptop / Desktop Auto-Switching (노트북 · 데스크톱 자동 전환 모듈):** Automatically detects form factor, motherboard, BIOS, ATKACPI, Aura HID, NFC Keystone, and NVIDIA GPU, dynamically enabling only the modules relevant to your PC (viewable in **Settings → Active Hardware Modules**).
+- **ASUS Official Driver & BIOS Update Checker (ASUS 공식 드라이버 & BIOS 업데이트 확인):** Queries ASUS's official support API dynamically for any ASUS laptop (`G733CX`, `G713RS`, etc.) or ASUS desktop motherboard (`ROG STRIX`, `TUF`, `PRIME`), compares against locally installed Windows driver & BIOS versions, and provides direct official download links (BIOS is never auto-flashed for safety).

@@ -10,6 +10,7 @@ import { DashboardTab } from "./components/DashboardTab";
 import { FansPowerTab } from "./components/FansPowerTab";
 import { AuraTab } from "./components/AuraTab";
 import { KeystoneTab } from "./components/KeystoneTab";
+import { DriversTab } from "./components/DriversTab";
 import { SettingsTab } from "./components/SettingsTab";
 
 export default function App() {
@@ -66,6 +67,17 @@ export default function App() {
     };
   }, []);
 
+  // Graceful fallback to dashboard when active tab is hidden by detected capabilities
+  useEffect(() => {
+    const caps = hardware?.capabilities;
+    const acpiOk = telemetry?.acpi.available ?? false;
+    const nfcOk = Boolean(keystone?.reader_name);
+    if (tab === "fans" && (!acpiOk || (caps && !caps.fan_power))) setTab("dashboard");
+    else if (tab === "aura" && (!auraPresent || (caps && !caps.rgb_aura))) setTab("dashboard");
+    else if (tab === "keystone" && (!nfcOk || (caps && !caps.nfc_keystone))) setTab("dashboard");
+    else if (tab === "drivers" && caps && !caps.asus_drivers) setTab("dashboard");
+  }, [tab, hardware, telemetry?.acpi.available, auraPresent, keystone?.reader_name]);
+
   const updateConfig = async (next: AppConfig) => {
     setConfig(next);
     try {
@@ -106,6 +118,7 @@ export default function App() {
               {tab === "fans" && t("Thermal & Power Matrix")}
               {tab === "aura" && t("RGB Lighting (Aura compatible)")}
               {tab === "keystone" && t("NFC Key (Keystone II compatible)")}
+              {tab === "drivers" && t("Drivers & BIOS")}
               {tab === "settings" && t("System Settings")}
             </h1>
             <div className="text-[11px] text-slate-400 font-mono">
@@ -116,11 +129,13 @@ export default function App() {
                 : t("Detecting hardware...")}
             </div>
           </div>
-          {keystone?.reader_name ? (
+          {hardware?.capabilities.device_kind === "desktop" ? (
+          <span className="px-2.5 py-1 rounded-xs border border-[#00E5FF]/35 bg-[#00E5FF]/10 text-[10px] font-mono font-bold tracking-widest uppercase text-[#00E5FF]">
+            {t("Desktop Mode")}
+          </span>
+        ) : keystone?.reader_name && (hardware ? hardware.capabilities.nfc_keystone : true) ? (
           <KeystoneBadge status={keystone} onClick={() => setTab("keystone")} />
-        ) : (
-          <span className="text-[10px] font-mono tracking-widest uppercase text-slate-600">{t("NFC KEY · Unsupported")}</span>
-        )}
+        ) : null}
         </header>
 
         {/* Tab Body */}
@@ -209,7 +224,7 @@ export default function App() {
                 setConfig({ ...config, aura: auraCfg });
                 try {
                   await invoke("apply_aura", { auraCfg });
-                  showHud(t("RGB Lighting Applied ({mode})", { mode: auraCfg.mode.toUpperCase() }));
+                  // Applied silently in real time
                 } catch (e) {
                   showHud(t("RGB HID Error: ") + String(e));
                 }
@@ -270,7 +285,17 @@ export default function App() {
             />
           )}
 
-          {tab === "settings" && <SettingsTab config={config} onUpdateConfig={updateConfig} hardware={hardware} nfcSupported={Boolean(keystone?.reader_name)} />}
+          {tab === "drivers" && <DriversTab hardware={hardware} onHud={showHud} />}
+
+          {tab === "settings" && (
+            <SettingsTab
+              config={config}
+              onUpdateConfig={updateConfig}
+              hardware={hardware}
+              nfcSupported={Boolean(keystone?.reader_name)}
+              onHud={showHud}
+            />
+          )}
         </div>
       </main>
       </div>
@@ -285,3 +310,4 @@ export default function App() {
     </div>
   );
 }
+

@@ -1,17 +1,26 @@
-//! Detects the real laptop model (BIOS registry), CPU brand (sysinfo) and GPU (nvidia-smi).
+//! Detects the real system model, baseboard, BIOS, device form factor (laptop vs desktop),
+//! CPU, GPU, and modular hardware capabilities.
+use crate::capabilities::{is_asus_vendor, resolve_capabilities, Capabilities};
 use serde::{Deserialize, Serialize};
 use sysinfo::System;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareInfo {
-    /// Full marketing model, e.g. "ROG Strix G733CX"
+    /// Full marketing model, e.g. "ROG Strix G733CX" or desktop motherboard
     pub model: String,
     /// Short model code, e.g. "G733CX"
     pub short_model: String,
     pub manufacturer: String,
+    pub board_vendor: String,
+    pub board_product: String,
+    pub bios_version: String,
+    pub is_asus: bool,
+    /// "laptop" or "desktop"
+    pub device_kind: String,
     pub cpu: String,
     pub gpu: Option<String>,
     pub gpu_vram_gb: Option<f32>,
+    pub capabilities: Capabilities,
 }
 
 #[cfg(windows)]
@@ -53,6 +62,69 @@ fn read_bios_value(_name: &str) -> Option<String> {
     None
 }
 
+#[cfg(windows)]
+fn has_system_battery() -> bool {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut status = SYSTEM_POWER_STATUS {
+        ACLineStatus: 0,
+        BatteryFlag: 128,
+        BatteryLifePercent: 255,
+        SystemStatusFlag: 0,
+        BatteryLifeTime: 0,
+        BatteryFullLifeTime: 0,
+    };
+    let ok = unsafe { GetSystemPowerStatus(&mut status) };
+    if ok == 0 {
+        return false;
+    }
+    // 128 = No system battery, 255 = Unknown status
+    (status.BatteryFlag & 128) == 0 && status.BatteryFlag != 255
+}
+
+#[cfg(not(windows))]
+fn has_system_battery() -> bool {
+    false
+}
+
+/// Check Win32_SystemEnclosure.ChassisTypes (laptop types: 8, 9, 10, 11, 14, 30, 31, 32).
+#[cfg(windows)]
+fn is_laptop_chassis_wmi() -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let out = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "(Get-CimInstance Win32_SystemEnclosure | Select-Object -ExpandProperty ChassisTypes) -join ','",
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    if let Ok(o) = out {
+        let s = String::from_utf8_lossy(&o.stdout);
+        for tok in s.split(|c: char| !c.is_ascii_digit()) {
+            if let Ok(code) = tok.parse::<u32>() {
+                if matches!(code, 8 | 9 | 10 | 11 | 14 | 30 | 31 | 32) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
+fn is_laptop_chassis_wmi() -> bool {
+    false
+}
+
+fn detect_device_kind() -> String {
+    if has_system_battery() || is_laptop_chassis_wmi() {
+        "laptop".into()
+    } else {
+        "desktop".into()
+    }
+}
+
 /// "ROG Strix G733CX_G733CX" -> "ROG Strix G733CX"
 fn clean_model(raw: &str) -> String {
     let first = raw.split('_').next().unwrap_or(raw).trim();
@@ -84,7 +156,6 @@ fn clean_cpu(raw: &str) -> String {
         .replace("(TM)", "")
         .replace("(tm)", "")
         .replace("CPU", "");
-    // Drop leading "12th Gen " / "13th Gen " style prefixes
     let parts: Vec<&str> = s.split_whitespace().collect();
     if parts.len() > 2 && parts[1].eq_ignore_ascii_case("gen") {
         s = parts[2..].join(" ");
@@ -106,12 +177,33 @@ fn clean_gpu(raw: &str) -> String {
 
 pub fn detect(sys: &System) -> HardwareInfo {
     let manufacturer = read_bios_value("SystemManufacturer").unwrap_or_default();
+    let board_vendor = read_bios_value("BaseBoardManufacturer").unwrap_or_else(|| manufacturer.clone());
+    let board_product = read_bios_value("BaseBoardProduct").unwrap_or_default();
+    let bios_version = read_bios_value("BIOSVersion").unwrap_or_default();
+
     let raw_model = read_bios_value("SystemProductName")
+        .filter(|s| !s.eq_ignore_ascii_case("System Product Name"))
+        .or_else(|| {
+            if !board_product.is_empty() {
+                Some(board_product.clone())
+            } else {
+                None
+            }
+        })
         .or_else(|| read_bios_value("SystemFamily"))
         .unwrap_or_else(|| "Unknown Model".into());
-    let board = read_bios_value("BaseBoardProduct");
+
     let model = clean_model(&raw_model);
-    let short_model = short_model_of(&model, board.as_deref());
+    let short_model = short_model_of(
+        &model,
+        if board_product.is_empty() {
+            None
+        } else {
+            Some(board_product.as_str())
+        },
+    );
+    let device_kind = detect_device_kind();
+    let is_asus = is_asus_vendor(&manufacturer, &board_vendor, &model, &board_product);
 
     let cpu = sys
         .cpus()
@@ -133,13 +225,36 @@ pub fn detect(sys: &System) -> HardwareInfo {
         None => (None, None),
     };
 
+    let acpi_ok = crate::acpi::read_snapshot().available;
+    let aura_ok = crate::aura::is_aura_present();
+    let nfc_ok = crate::keystone::probe_now(&crate::config::AppConfig::default())
+        .reader_name
+        .is_some();
+
+    let capabilities = resolve_capabilities(
+        &device_kind,
+        is_asus,
+        acpi_ok,
+        aura_ok,
+        nfc_ok,
+        gpu.is_some(),
+        &short_model,
+        &board_product,
+    );
+
     HardwareInfo {
         model,
         short_model,
         manufacturer,
+        board_vendor,
+        board_product,
+        bios_version,
+        is_asus,
+        device_kind,
         cpu,
         gpu,
         gpu_vram_gb,
+        capabilities,
     }
 }
 
@@ -156,11 +271,16 @@ mod tests {
     }
 
     #[test]
-    fn live_hardware_detection_reads_model() {
+    fn live_hardware_detection_reads_model_and_capabilities() {
         let sys = System::new_all();
         let hw = detect(&sys);
         println!("LIVE HARDWARE: {:?}", hw);
         assert!(!hw.model.is_empty());
         assert!(!hw.cpu.is_empty());
+        assert!(!hw.bios_version.is_empty());
+        assert_eq!(hw.device_kind, "laptop");
+        assert!(hw.is_asus);
+        assert!(hw.capabilities.asus_drivers);
+        assert_eq!(hw.capabilities.support_model, "G733CX");
     }
 }

@@ -115,13 +115,56 @@ export interface VaultStatus {
   size_mb: number;
 }
 
+export interface Capabilities {
+  device_kind: "laptop" | "desktop";
+  atkacpi: boolean;
+  performance_profiles: boolean;
+  fan_power: boolean;
+  battery_limit: boolean;
+  mux_switch: boolean;
+  rgb_aura: boolean;
+  nfc_keystone: boolean;
+  nvidia_gpu: boolean;
+  asus_drivers: boolean;
+  support_model: string;
+}
+
 export interface HardwareInfo {
   model: string;
   short_model: string;
   manufacturer: string;
+  board_vendor: string;
+  board_product: string;
+  bios_version: string;
+  is_asus: boolean;
+  device_kind: "laptop" | "desktop";
   cpu: string;
   gpu: string | null;
   gpu_vram_gb: number | null;
+  capabilities: Capabilities;
 }
 
-export type TabId = "dashboard" | "fans" | "aura" | "keystone" | "settings";
+export interface DriverUpdateItem {
+  category: string;
+  title: string;
+  description: string;
+  latest_version: string;
+  local_version: string | null;
+  release_date: string;
+  file_size: string;
+  download_url: string;
+  is_bios: boolean;
+  status: "up_to_date" | "update_available" | "unknown";
+}
+
+export interface AsusUpdateReport {
+  model: string;
+  queried_model: string;
+  local_bios: string;
+  bios_items: DriverUpdateItem[];
+  driver_items: DriverUpdateItem[];
+  updates_available: number;
+  fetched_at: string;
+}
+
+export type TabId = "dashboard" | "fans" | "aura" | "keystone" | "drivers" | "settings";

@@ -1,4 +1,6 @@
 pub mod acpi;
+pub mod capabilities;
+pub mod drivers;
 pub mod aura;
 pub mod config;
 pub mod display;
@@ -89,6 +91,57 @@ fn set_autostart(state: State<'_, AppState>, enable: bool) -> Result<bool, Strin
     };
     config::save_config(&snapshot)?;
     Ok(actual)
+}
+
+#[tauri::command]
+fn get_capabilities() -> capabilities::Capabilities {
+    let sys = System::new_all();
+    hardware::detect(&sys).capabilities
+}
+
+#[tauri::command]
+async fn fetch_asus_updates(model_override: Option<String>) -> Result<drivers::AsusUpdateReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let sys = System::new_all();
+        let hw = hardware::detect(&sys);
+        let target_model = model_override
+            .as_deref()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&hw.capabilities.support_model);
+        drivers::fetch_asus_updates(target_model, &hw.device_kind, &hw.bios_version)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))?
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Only http/https URLs are allowed".into());
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let op: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+        let target: Vec<u16> = trimmed.encode_utf16().chain(Some(0)).collect();
+        let res = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                op.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if (res as isize) <= 32 {
+            return Err(format!("Failed to open URL (code {})", res as isize));
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -390,6 +443,9 @@ pub fn run() {
             save_app_config,
             get_telemetry,
             get_hardware_info,
+            get_capabilities,
+            fetch_asus_updates,
+            open_external_url,
             get_autostart,
             set_autostart,
             set_tray_language,
