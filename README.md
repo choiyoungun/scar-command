@@ -1,5 +1,7 @@
 # SCAR COMMAND
 
+![SCAR COMMAND Dashboard](docs/screenshot-dashboard.png)
+
 ASUS ROG Strix SCAR 게이밍 노트북을 위한 가벼운 하드웨어 제어 센터 (Rust + Tauri 2 + React)
 A lightweight hardware control center for ASUS ROG Strix SCAR gaming laptops.
 
