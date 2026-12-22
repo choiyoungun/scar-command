@@ -364,12 +364,20 @@ fn set_performance_mode(state: State<'_, AppState>, mode: u8) -> Result<i32, Str
 }
 
 #[tauri::command]
-fn set_battery_limit(state: State<'_, AppState>, percent: u8) -> Result<i32, String> {
-    let res = acpi::set_battery_limit(percent)?;
-    let mut cfg = state.config.lock().unwrap();
-    cfg.battery_limit = percent;
-    let _ = config::save_config(&cfg);
-    Ok(res)
+fn set_battery_limit(state: State<'_, AppState>, percent: u8) -> Result<(), String> {
+    // Save first: if the write fails, battery_guard keeps retrying this value.
+    {
+        let mut cfg = state.config.lock().unwrap();
+        cfg.battery_limit = percent;
+        let _ = config::save_config(&cfg);
+    }
+    battery_guard::apply(percent)
+}
+
+#[tauri::command]
+fn get_battery_limit_status(state: State<'_, AppState>) -> battery_guard::BatteryLimitStatus {
+    let limit = state.config.lock().unwrap().battery_limit;
+    battery_guard::status(limit)
 }
 
 #[tauri::command]
@@ -580,7 +588,9 @@ pub fn run() {
                 }
             }
 
-            if hardware::detect_device_kind() == "laptop" && acpi::read_snapshot().available {
+            // Do not require ATKACPI here: right after sign-in the driver may not be
+            // ready yet, and the guard retries until it is.
+            if hardware::detect_device_kind() == "laptop" {
                 battery_guard::start(cfg_for_setup.clone());
             }
 
@@ -695,6 +705,7 @@ pub fn run() {
             set_tray_language,
             set_performance_mode,
             set_battery_limit,
+            get_battery_limit_status,
             set_gpu_mode,
             set_panel_overdrive,
             apply_power_limits,

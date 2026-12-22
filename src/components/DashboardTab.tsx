@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { BatteryCharging, Cpu, Monitor, Zap } from "lucide-react";
-import { AppConfig, DisplayInfo, HardwareInfo, SystemTelemetry } from "../types";
+import { AppConfig, BatteryLimitStatus, DisplayInfo, HardwareInfo, SystemTelemetry } from "../types";
 import { ModeGlyph } from "./Emblem";
 import { useI18n } from "../i18n";
 import { Gauge } from "./Gauge";
@@ -43,6 +45,27 @@ export function DashboardTab({
   const showMux = caps ? caps.mux_switch : true;
   const showBattery = caps ? caps.battery_limit : true;
   const showFans = caps ? caps.atkacpi : true;
+  const [limitStatus, setLimitStatus] = useState<BatteryLimitStatus | null>(null);
+
+  useEffect(() => {
+    if (!showBattery) return;
+    let disposed = false;
+    const refresh = () => {
+      // Stay idle while minimized or in the tray.
+      if (document.documentElement.classList.contains("app-paused")) return;
+      invoke<BatteryLimitStatus>("get_battery_limit_status")
+        .then((s) => {
+          if (!disposed) setLimitStatus(s);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [showBattery, config.battery_limit]);
 
   const ramPct =
     telemetry && telemetry.ram_total_gb > 0
@@ -319,6 +342,18 @@ export function DashboardTab({
               <span>{t("80% (recommended)")}</span>
               <span>100%</span>
             </div>
+            {limitStatus?.error ? (
+              <p className="text-[11px] text-[#FF1744]">
+                {t("Limit not applied: ")}
+                {limitStatus.error}
+              </p>
+            ) : limitStatus?.over_limit ? (
+              <p className="text-[11px] text-amber-400">
+                {t("Still charging above the limit ({pct}%)", { pct: String(limitStatus.percent ?? "--") })}
+              </p>
+            ) : limitStatus?.applied ? (
+              <p className="text-[11px] text-emerald-400">{t("Limit accepted by firmware")}</p>
+            ) : null}
           </div>
         )}
       </div>

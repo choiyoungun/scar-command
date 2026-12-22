@@ -84,6 +84,13 @@ export interface KeyboardCtlConfig {
   macros: KeyboardMacro[];
 }
 
+export interface BatteryLimitStatus {
+  applied: boolean;
+  error: string | null;
+  percent: number | null;
+  over_limit: boolean;
+}
+
 export interface AppConfig {
   performance_mode: number;
   battery_limit: number;
